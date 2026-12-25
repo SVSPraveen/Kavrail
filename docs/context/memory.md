@@ -2,7 +2,7 @@
 > Managed by `/remember` (`save` / `restore`).
 
 ## Last Updated
-`2026-12-25` — Kavrail v2.0 LIVE on `http://localhost:8000` + standalone zero-Docker `kavrail-cli` v0.2.0 (`166 / 166` TS tests freshly verified, `6 / 6` Python unchanged, `canary` 10/10, live `demo` PASS, `0.23 ms` p95 localhost overhead, zero open breakers, zero dropped traces).
+`2026-12-25` — Kavrail LIVE on `http://localhost:8000` + standalone zero-Docker `kavrail-cli` v0.2.0 (`166 / 166` TS tests freshly verified, `6 / 6` Python unchanged, `canary` 10/10, live `demo` PASS, `0.23 ms` p95 localhost overhead, zero open breakers, zero dropped traces).
 
 ## Verified Live State
 - **All-4-Provider `POST /api/demo/burst`:**

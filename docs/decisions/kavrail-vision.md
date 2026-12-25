@@ -1,4 +1,4 @@
-# Kavrail v2.0 — Full Open-Source Vision, Council Synthesis & Architecture (`2026-12-25`)
+# Kavrail — Full Open-Source Vision, Council Synthesis & Architecture (`2026-12-25`)
 
 - **Repository:** `https://github.com/SVSPraveen/Kavrail`
 - **Creator:** SVS Praveen
@@ -33,7 +33,7 @@ Use the right language per layer without premature rewrites:
 
 *Rust/Go upgrade trigger (measured, not hyped):* Extract only the stateless edge proxy into Rust (`axum`) or Go only when benchmarks prove Node CPU-bound past **5,000+ concurrent SSE streams** or users demand a zero-Node single-binary CLI.
 
-## v2.0 Build Wave (Executing Now)
+## Build Wave (Executing Now)
 1. **Live SSE Telemetry Bus (`gateway` -> Redis Pub/Sub `kavrail:live:events` -> `control-plane` `/api/stream` -> Caddy `flush_interval -1`).**
 2. **Self-Healing `RedisLedger` (`ZSET` expiry sweeper + Postgres spend hydration on startup) & Prometheus `GET /metrics`.**
 3. **Real `POST /api/demo/burst` (non-prod / explicit opt-in) & Live Red-Team Suite (`tools/redteam/kavrail_redteam.py`).**

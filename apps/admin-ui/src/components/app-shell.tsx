@@ -117,7 +117,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </div>
 
       <div className="border-t border-border-subtle pt-4 px-2 space-y-1 text-[12px] text-muted">
-        <div className="font-mono">v2.0 · Apache-2.0</div>
+        <div className="font-mono">Kavrail · Apache-2.0</div>
         <a
           href="https://github.com/SVSPraveen/Kavrail"
           target="_blank"

@@ -1,4 +1,4 @@
-# Kavrail v2.0
+# Kavrail
 
 **Fail-closed AI wire proxy, live switchboard, and runtime control plane for AI agents.**  
 Multi-provider failover (`NVIDIA NIM` · `Groq` · `Gemini` · `OpenRouter` · `OpenAI`), streaming PII/secret firewall, atomic Redis Lua micro-unit budgets, MCP rug-pull SHA-256 pinning, loop breaker, red-team probe runner, CI cassette replay, prompt evals, and a LangGraph refund-resolution agent — behind one animated observability UI on `:8000`.
