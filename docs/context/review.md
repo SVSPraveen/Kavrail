@@ -226,3 +226,9 @@
 - **Symptom / Mistake:** Public project branding moved from `Nubero` to `Kavrail` (`https://github.com/SVSPraveen/Kavrail`) after live `404` checks on npm, PyPI, crates.io, and GitHub showed `Nubero` had less distinctiveness and `Pinward` collided with `pinward.ai`.
 - **Prevention Rule:** Use `Kavrail` / `kavrail` / `X-Kavrail-*` / `kavrail:*` / `<KV_SEC_...>` / `kavrail-cli` (`bin: kavrail`) for all new code and docs; preserve `COMPAT_PROFILE=tomato`, `X-Tomato-Chaos`, `POST /api/eval/team`, `GET /api/eval/providers`, `"model": "auto"`, and `@tomato/*` internal scopes. Entries `L-001`–`L-034` reflect historical fixes applied under the former name. Note that existing running Docker containers on `:8000` must be rebuilt (`docker compose --profile test up -d --build`) to serve updated `X-Kavrail-*` headers and `kavrail_*` metrics.
 - **Verified By:** Zero remaining case-insensitive `nubero`/`nb_sec_` matches outside `.env`/lockfile/build outputs; full `pnpm -r typecheck`, `build`, `test`, Python `unittest`, `kavrail` CLI checks, and `docker compose config --quiet`.
+
+### L-036 · [2026-12-25] · CI Ran `pnpm -r test` Before `pnpm -r build` (`.github/workflows/ci.yml`, `packages/cli`)
+- **Symptom / Mistake:** GitHub Actions `verify` failed on `packages/cli/tests/mcp-proxy.test.ts:65` (`existsSync(DIST_CLI)` was `false`) because fresh runners have no `dist/` output and `ci.yml` only pre-built `@tomato/contracts` before running `pnpm -r test`.
+- **Root Cause:** `mcp-proxy.test.ts` spawns the compiled `dist/cli.js` binary while `ci.yml` scheduled `pnpm -r build` after `pnpm -r test`.
+- **Prevention Rule:** Run `pnpm -r build` before `pnpm -r typecheck` and `pnpm -r test` in CI, and compile `packages/cli` inside its `test` script (`tsc -p tsconfig.json && vitest run`) so fresh clones pass standalone `pnpm --filter kavrail-cli test` as well.
+- **Verified By:** `pnpm --filter kavrail-cli test` (`18/18`) and clean CI run on GitHub Actions `main`.
