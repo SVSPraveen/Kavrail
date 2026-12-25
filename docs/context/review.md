@@ -232,3 +232,9 @@
 - **Root Cause:** `mcp-proxy.test.ts` spawns the compiled `dist/cli.js` binary while `ci.yml` scheduled `pnpm -r build` after `pnpm -r test`.
 - **Prevention Rule:** Run `pnpm -r build` before `pnpm -r typecheck` and `pnpm -r test` in CI, and compile `packages/cli` inside its `test` script (`tsc -p tsconfig.json && vitest run`) so fresh clones pass standalone `pnpm --filter kavrail-cli test` as well.
 - **Verified By:** `pnpm --filter kavrail-cli test` (`18/18`) and clean CI run on GitHub Actions `main`.
+
+### L-037 · [2026-12-25] · CI Skipped Installing Python `refund-agent` Dependencies (`.github/workflows/ci.yml`)
+- **Symptom / Mistake:** After `pnpm -r build`, `typecheck`, and `test` all passed in GitHub Actions, `python -m unittest discover -s services/refund-agent/tests -v` failed with `ModuleNotFoundError: No module named 'httpx'`.
+- **Root Cause:** `ci.yml` invoked `actions/setup-python@v5` without installing `project.dependencies` from `services/refund-agent/pyproject.toml`.
+- **Prevention Rule:** Install `services/refund-agent/pyproject.toml` `[project.dependencies]` via Python stdlib `tomllib` + `pip` in CI before running `unittest` (keeps deps single-source-of-truth and avoids setuptools flat-layout packaging assumptions).
+- **Verified By:** Clean CI run on GitHub Actions `main`.

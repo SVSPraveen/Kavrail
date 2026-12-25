@@ -24,5 +24,6 @@ jobs:
       - run: pnpm -r build
       - run: pnpm -r typecheck
       - run: pnpm -r test
+      - run: python -c "import subprocess, sys, tomllib; deps = tomllib.load(open('services/refund-agent/pyproject.toml', 'rb'))['project']['dependencies']; subprocess.check_call([sys.executable, '-m', 'pip', 'install', '--no-cache-dir', *deps])"
       - run: python -m unittest discover -s services/refund-agent/tests -v
       - run: node scripts/loadtest/sse-overhead.mjs
