@@ -1,0 +1,30 @@
+{
+  "business": "Tomato AI Platform",
+  "target": "VP Engineering / Head of Platform AI at Indian SaaS, fintech, food-tech, and commerce firms with 10-100 engineers running multi-provider LLM traffic",
+  "segments": [
+    { "name": "Growth-stage Indian AI product team (15-50 eng)", "share": 0.45, "income": [400000, 1200000] },
+    { "name": "Fintech / regulated DPDP team (50-200 eng)", "share": 0.35, "income": [1000000, 3500000] },
+    { "name": "Scrappy seed startup (5-15 eng)", "share": 0.20, "income": [100000, 400000] }
+  ],
+  "behaviours": [
+    { "name": "OSS-first skeptic", "share": 0.25, "how": "Runs LiteLLM OSS already and refuses to pay unless migration saves eng time and cuts outages." },
+    { "name": "Bill-shock victim", "share": 0.20, "how": "Just got hit by an unexpected LLM spike or runaway agent loop; wants hard ₹ caps immediately." },
+    { "name": "Compliance blocker", "share": 0.20, "how": "Security/DPDP review halted LLM rollout over Aadhaar, PAN, and phone PII leakage." },
+    { "name": "Latency hawk", "share": 0.15, "how": "Benchmarks p95 proxy overhead before trusting anything on the hot path." },
+    { "name": "SaaS-convenience buyer", "share": 0.10, "how": "Pays Portkey/OpenRouter today to avoid owning Postgres and Redis ops." },
+    { "name": "Vendor-churn refugee", "share": 0.10, "how": "Leaving Helicone maintenance mode or frustrated by Portkey log-volume pricing." }
+  ],
+  "objections": [
+    "Why switch from free LiteLLM OSS or Maxim Bifrost?",
+    "Another self-hosted proxy means Postgres + Redis + workers to babysit at 3am.",
+    "How do I trust a new platform built by a small team won't become the outage?",
+    "₹49,000/mo feels steep before we prove savings on our own traffic.",
+    "Regex PII redaction misses messy natural-language leaks like spoken phone numbers.",
+    "We don't have a formal eval dataset yet — will prompt v1 vs v2 even help us?"
+  ],
+  "habits": [
+    "Currently calls OpenAI, Gemini, and Groq directly across multiple microservices.",
+    "Checks monthly cloud and LLM invoices in spreadsheets with USD-to-INR surprises.",
+    "Has already experienced at least one provider 429/5xx incident during peak Indian traffic hours."
+  ]
+}

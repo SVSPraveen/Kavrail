@@ -1,0 +1,178 @@
+[
+  {
+    "id": "nvidia",
+    "base_url": "https://integrate.api.nvidia.com/v1",
+    "env_key": "NVIDIA_API_KEY",
+    "enabled_by_default": true,
+    "allowed_for_shadow": true,
+    "priority": 1,
+    "pricing_note": "NVIDIA NIM free developer tier (~40 RPM). meta/llama-3.3-70b-instruct returned 410 Gone on 2026-12-25; verified live 200 OK replacements: nemotron-3.5-lightning-30b-a3b (999ms) and nemotron-3.5-super-vl-120b-a12b (1689ms). 1 USD = 92.80 INR, 2026-12-25",
+    "models": [
+      {
+        "id": "nvidia/nemotron-3.5-lightning-30b-a3b",
+        "input_micro_inr_per_1m": 0,
+        "output_micro_inr_per_1m": 0,
+        "quality_rank": 8,
+        "latency_rank_ms": 300,
+        "supports_tools": true,
+        "supports_stream": true
+      },
+      {
+        "id": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+        "input_micro_inr_per_1m": 0,
+        "output_micro_inr_per_1m": 0,
+        "quality_rank": 9,
+        "latency_rank_ms": 650,
+        "supports_tools": true,
+        "supports_stream": true
+      }
+    ]
+  },
+  {
+    "id": "gemini",
+    "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
+    "env_key": "GEMINI_API_KEY",
+    "enabled_by_default": true,
+    "allowed_for_shadow": true,
+    "priority": 2,
+    "pricing_note": "1 USD = 92.80 INR, 2026-12-25",
+    "models": [
+      {
+        "id": "gemini-3.5-flash-lite",
+        "input_micro_inr_per_1m": 6960000,
+        "output_micro_inr_per_1m": 27840000,
+        "quality_rank": 7,
+        "latency_rank_ms": 300,
+        "supports_tools": true,
+        "supports_stream": true
+      },
+      {
+        "id": "gemini-3.5-flash",
+        "input_micro_inr_per_1m": 13920000,
+        "output_micro_inr_per_1m": 55680000,
+        "quality_rank": 9,
+        "latency_rank_ms": 450,
+        "supports_tools": true,
+        "supports_stream": true
+      },
+      {
+        "id": "gemini-3.8-flash",
+        "input_micro_inr_per_1m": 27840000,
+        "output_micro_inr_per_1m": 111360000,
+        "quality_rank": 10,
+        "latency_rank_ms": 550,
+        "supports_tools": true,
+        "supports_stream": true
+      }
+    ]
+  },
+  {
+    "id": "groq",
+    "base_url": "https://api.groq.com/openai/v1",
+    "env_key": "GROQ_API_KEY",
+    "enabled_by_default": true,
+    "allowed_for_shadow": true,
+    "priority": 3,
+    "pricing_note": "llama-3.3-70b-versatile decommissioned Aug 16 2026 (404); replaced by openai/gpt-oss-120b (free, input/output 0 micro_inr/1m). 1 USD = 92.80 INR, 2026-12-25",
+    "models": [
+      {
+        "id": "openai/gpt-oss-120b",
+        "input_micro_inr_per_1m": 0,
+        "output_micro_inr_per_1m": 0,
+        "quality_rank": 8,
+        "latency_rank_ms": 350,
+        "supports_tools": true,
+        "supports_stream": true
+      }
+    ]
+  },
+  {
+    "id": "openrouter",
+    "base_url": "https://openrouter.ai/api/v1",
+    "env_key": "OPENROUTER_API_KEY",
+    "enabled_by_default": true,
+    "allowed_for_shadow": true,
+    "priority": 4,
+    "pricing_note": "1 USD = 92.80 INR, 2026-12-25",
+    "models": [
+      {
+        "id": "openrouter/auto",
+        "input_micro_inr_per_1m": 2784000,
+        "output_micro_inr_per_1m": 9280000,
+        "quality_rank": 8,
+        "latency_rank_ms": 800,
+        "supports_tools": true,
+        "supports_stream": true
+      }
+    ]
+  },
+  {
+    "id": "openai",
+    "base_url": "https://api.openai.com/v1",
+    "env_key": "OPENAI_API_KEY",
+    "enabled_by_default": true,
+    "allowed_for_shadow": true,
+    "priority": 5,
+    "pricing_note": "1 USD = 92.80 INR, 2026-12-25",
+    "models": [
+      {
+        "id": "gpt-4o-mini",
+        "input_micro_inr_per_1m": 13920000,
+        "output_micro_inr_per_1m": 55680000,
+        "quality_rank": 8,
+        "latency_rank_ms": 600,
+        "supports_tools": true,
+        "supports_stream": true
+      },
+      {
+        "id": "gpt-4o",
+        "input_micro_inr_per_1m": 232000000,
+        "output_micro_inr_per_1m": 928000000,
+        "quality_rank": 9,
+        "latency_rank_ms": 1500,
+        "supports_tools": true,
+        "supports_stream": true
+      }
+    ]
+  },
+  {
+    "id": "mock-fast",
+    "base_url": "http://mock-provider:8090",
+    "env_key": "MOCK_PROVIDER_URL",
+    "enabled_by_default": false,
+    "allowed_for_shadow": true,
+    "priority": 1,
+    "pricing_note": "1 USD = 92.80 INR, 2026-12-25",
+    "models": [
+      {
+        "id": "mock-fast-model",
+        "input_micro_inr_per_1m": 0,
+        "output_micro_inr_per_1m": 0,
+        "quality_rank": 5,
+        "latency_rank_ms": 50,
+        "supports_tools": true,
+        "supports_stream": true
+      }
+    ]
+  },
+  {
+    "id": "mock-quality",
+    "base_url": "http://mock-provider:8090",
+    "env_key": "MOCK_PROVIDER_URL",
+    "enabled_by_default": false,
+    "allowed_for_shadow": false,
+    "priority": 2,
+    "pricing_note": "1 USD = 92.80 INR, 2026-12-25",
+    "models": [
+      {
+        "id": "mock-quality-model",
+        "input_micro_inr_per_1m": 0,
+        "output_micro_inr_per_1m": 0,
+        "quality_rank": 9,
+        "latency_rank_ms": 2000,
+        "supports_tools": true,
+        "supports_stream": true
+      }
+    ]
+  }
+]

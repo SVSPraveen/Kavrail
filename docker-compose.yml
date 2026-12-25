@@ -1,0 +1,166 @@
+services:
+  caddy:
+    image: caddy:2-alpine
+    mem_limit: 64m
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./infra/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+    depends_on:
+      gateway:
+        condition: service_started
+
+  gateway:
+    build:
+      context: .
+      dockerfile: services/gateway/Dockerfile
+    mem_limit: 256m
+    expose:
+      - 8080
+    environment:
+      PORT: "8080"
+      NODE_ENV: ${NODE_ENV:-development}
+      DATABASE_URL: ${DATABASE_URL:-postgres://tomato:tomato@postgres:5432/tomato}
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379}
+      API_KEY_PEPPER: ${API_KEY_PEPPER:-}
+      NVIDIA_API_KEY: ${NVIDIA_API_KEY:-}
+      NVIDIA_MODEL: ${NVIDIA_MODEL:-nvidia/nemotron-3.5-lightning-30b-a3b}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      GROQ_MODEL: ${GROQ_MODEL:-openai/gpt-oss-120b}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.5-flash-lite}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+      OPENROUTER_MODEL: ${OPENROUTER_MODEL:-openrouter/auto}
+      EMBEDDING_PROVIDER_URL: ${EMBEDDING_PROVIDER_URL:-}
+      EMBEDDING_API_KEY: ${EMBEDDING_API_KEY:-}
+      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-@cf/baai/bge-small-en-v1.5}
+      EMBEDDING_DIM: ${EMBEDDING_DIM:-384}
+      CACHE_SIMILARITY_THRESHOLD: ${CACHE_SIMILARITY_THRESHOLD:-0.92}
+      CACHE_TTL_SECONDS: ${CACHE_TTL_SECONDS:-300}
+      COMPAT_PROFILE: ${COMPAT_PROFILE:-tomato}
+      MOCK_PROVIDER_URL: ${MOCK_PROVIDER_URL:-http://mock-provider:8090}
+      KAVRAIL_GATEWAY_URL: ${KAVRAIL_GATEWAY_URL:-http://caddy:8000}
+      TOMATO_GATEWAY_URL: ${TOMATO_GATEWAY_URL:-http://caddy:8000}
+      ENABLE_CHAOS_HEADER: ${ENABLE_CHAOS_HEADER:-true}
+      ENABLE_EVAL_HOOKS: ${ENABLE_EVAL_HOOKS:-false}
+    depends_on:
+      redis:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+
+  control-plane:
+    build:
+      context: .
+      dockerfile: services/control-plane/Dockerfile
+    mem_limit: 256m
+    expose:
+      - 8081
+    environment:
+      PORT: "8081"
+      NODE_ENV: ${NODE_ENV:-development}
+      DATABASE_URL: ${DATABASE_URL:-postgres://tomato:tomato@postgres:5432/tomato}
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379}
+      API_KEY_PEPPER: ${API_KEY_PEPPER:-}
+      ENABLE_EVAL_HOOKS: ${ENABLE_EVAL_HOOKS:-false}
+      ALLOW_PROD_EVAL_HOOKS: ${ALLOW_PROD_EVAL_HOOKS:-false}
+      EVAL_SECRET: ${EVAL_SECRET:-}
+      CORS_ORIGIN: ${CORS_ORIGIN:-}
+      KAVRAIL_GATEWAY_URL: ${KAVRAIL_GATEWAY_URL:-http://caddy:8000}
+      ALLOW_PROD_DEMO_BURST: ${ALLOW_PROD_DEMO_BURST:-false}
+    depends_on:
+      redis:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+
+  worker:
+    build:
+      context: .
+      dockerfile: services/worker/Dockerfile
+    mem_limit: 192m
+    environment:
+      NODE_ENV: ${NODE_ENV:-development}
+      DATABASE_URL: ${DATABASE_URL:-postgres://tomato:tomato@postgres:5432/tomato}
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379}
+      KAVRAIL_GATEWAY_URL: ${KAVRAIL_GATEWAY_URL:-http://caddy:8000}
+      TOMATO_GATEWAY_URL: ${TOMATO_GATEWAY_URL:-http://caddy:8000}
+      EVAL_API_KEY: ${EVAL_API_KEY:-}
+    depends_on:
+      redis:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+
+  refund-agent:
+    build: ./services/refund-agent
+    mem_limit: 256m
+    expose:
+      - 8082
+    environment:
+      DATABASE_URL: ${DATABASE_URL:-postgres://tomato:tomato@postgres:5432/tomato}
+      KAVRAIL_GATEWAY_URL: ${KAVRAIL_GATEWAY_URL:-http://caddy:8000}
+      TOMATO_GATEWAY_URL: ${TOMATO_GATEWAY_URL:-http://caddy:8000}
+      AGENT_API_KEY: ${AGENT_API_KEY:-}
+      PYTHONUNBUFFERED: "1"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  admin-ui:
+    build:
+      context: .
+      dockerfile: apps/admin-ui/Dockerfile
+    mem_limit: 384m
+    expose:
+      - 3000
+    environment:
+      PORT: "3000"
+      NEXT_PUBLIC_API_BASE_URL: ${NEXT_PUBLIC_API_BASE_URL:-}
+    depends_on:
+      control-plane:
+        condition: service_started
+
+  postgres:
+    image: pgvector/pgvector:pg16
+    mem_limit: 512m
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./infra/migrations:/docker-entrypoint-initdb.d:ro
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-tomato}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-tomato}
+      POSTGRES_DB: ${POSTGRES_DB:-tomato}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-tomato} -d $${POSTGRES_DB:-tomato}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    mem_limit: 128m
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  mock-provider:
+    profiles: ["test"]
+    build:
+      context: .
+      dockerfile: services/mock-provider/Dockerfile
+    mem_limit: 64m
+    expose:
+      - 8090
+    environment:
+      PORT: "8090"
+
+volumes:
+  pgdata:
+  redisdata:

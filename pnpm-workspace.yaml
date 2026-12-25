@@ -1,0 +1,7 @@
+packages:
+  - 'packages/*'
+  - 'services/*'
+  - 'apps/*'
+allowBuilds:
+  esbuild: true
+  esbuild@0.28.2: true

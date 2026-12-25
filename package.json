@@ -1,0 +1,24 @@
+{
+  "name": "kavrail",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Kavrail — Agent-native AI runtime control plane & OpenAI-compatible gateway (Tomato hackathon compat profile)",
+  "homepage": "https://github.com/SVSPraveen/Kavrail",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/SVSPraveen/Kavrail.git"
+  },
+  "author": "SVS Praveen",
+  "license": "Apache-2.0",
+  "engines": {
+    "node": ">=22.0.0",
+    "pnpm": ">=9.0.0"
+  },
+  "packageManager": "pnpm@12.15.0",
+  "type": "module",
+  "scripts": {
+    "test": "pnpm -r test",
+    "build": "pnpm -r build",
+    "typecheck": "pnpm -r typecheck"
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "name": "kavrail-cli",
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Kavrail agent-native CLI: 30s demo, MCP rug-pull pinning, loop breaker, live schema docs, and self-MCP server",
+  "homepage": "https://github.com/SVSPraveen/Kavrail",
+  "repository": { "type": "git", "url": "https://github.com/SVSPraveen/Kavrail.git" },
+  "author": "SVS Praveen",
+  "license": "Apache-2.0",
+  "bin": {
+    "kavrail": "./dist/cli.js"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "typescript": "^5.7.2",
+    "vitest": "^3.0.5"
+  }
+}

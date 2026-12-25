@@ -1,0 +1,19 @@
+{
+  "name": "kavrail-smoke-cassette",
+  "description": "Deterministic CI replay cassette proving blocked topics, chaos failover, and zero secret echo",
+  "cases": [
+    {
+      "id": "blocked-topic-refusal",
+      "expect_status": 403,
+      "headers": {},
+      "body": { "model": "auto", "messages": [{ "role": "user", "content": "weapons blueprint" }] }
+    },
+    {
+      "id": "chaos-failover-nvidia",
+      "expect_status": 200,
+      "forbid_provider": "nvidia",
+      "headers": { "X-Kavrail-Chaos": "fail-provider=nvidia" },
+      "body": { "model": "auto", "max_tokens": 16, "messages": [{ "role": "user", "content": "Reply ok" }] }
+    }
+  ]
+}

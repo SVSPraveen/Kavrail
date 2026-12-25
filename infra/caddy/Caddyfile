@@ -1,0 +1,65 @@
+:8000
+
+request_body {
+    max_size 2MB
+}
+
+handle /v1/* {
+	reverse_proxy gateway:8080 {
+		flush_interval -1
+		header_up -X-Team-Id
+		header_up -X-Tomato-Internal
+		header_up -X-Kavrail-Internal
+		# No gzip/compression applied here: text/event-stream (SSE) must never
+		# be buffered or compressed by the edge proxy.
+	}
+}
+
+handle /healthz {
+	reverse_proxy gateway:8080 {
+		header_up -X-Team-Id
+		header_up -X-Tomato-Internal
+		header_up -X-Kavrail-Internal
+	}
+}
+
+handle /metrics {
+	reverse_proxy gateway:8080 {
+		header_up -X-Team-Id
+		header_up -X-Tomato-Internal
+		header_up -X-Kavrail-Internal
+	}
+}
+
+handle /api/stream {
+	reverse_proxy control-plane:8081 {
+		flush_interval -1
+		header_up -X-Team-Id
+		header_up -X-Tomato-Internal
+		header_up -X-Kavrail-Internal
+	}
+}
+
+handle_path /api/agent/* {
+	reverse_proxy refund-agent:8082 {
+		header_up -X-Team-Id
+		header_up -X-Tomato-Internal
+		header_up -X-Kavrail-Internal
+	}
+}
+
+handle /api/* {
+	reverse_proxy control-plane:8081 {
+		header_up -X-Team-Id
+		header_up -X-Tomato-Internal
+		header_up -X-Kavrail-Internal
+	}
+}
+
+handle /* {
+	reverse_proxy admin-ui:3000 {
+		header_up -X-Team-Id
+		header_up -X-Tomato-Internal
+		header_up -X-Kavrail-Internal
+	}
+}

@@ -1,0 +1,10 @@
+# Executive Summary — Tomato AI Platform
+
+Tomato AI Platform is a self-hosted, multi-service OpenAI-compatible LLM gateway and control plane for multi-team engineering organizations facing unpredictable LLM bills, single-provider outages, prompt drift, and Indian DPDP PII leakage. Built for the AccioJob India AI Open Hackathon, it is architected across 8 lean containers (~2.0 GB RAM) with hot-path Redis Streams isolation, atomic integer `micro_inr` budget leases, fail-closed Aadhaar/PAN/phone redaction, semantic caching, prompt evals, shadow traffic, and a modular LangGraph refund-resolution agent.
+
+- **Verdict (`founder-plan` honest status):** **`Incomplete` (Commercial Buyer Panel not yet run)** — provisional unit economics **pass** at both ₹49,000/mo (`48.0%` net margin @ 10 orgs, BE `4.47 orgs/mo`) and board-revised ₹1,25,000/mo (`79.6%` net margin @ 10 orgs, BE `1.60 orgs/mo`), ALL based on `[EST]` projections pending real quotes.
+- **Board vs Architect alignment:** The isolated 3-lens `founder-board` voted **2 PASS, 1 FUND IF (avg 4.0/10)** — rightly warning that a generic ₹49k LiteLLM clone has zero moat and too much sprawl. The `llm-council` caught critical `[P0]`/`[P1]` technical risks (SSE vs JSON repair, Lua lease leaks, multi-surface PII leaks, shadow exfiltration, Caddy buffering, 16GB RAM OOM), ALL of which are now mitigated in `docs/context/architecture.md`.
+- **Biggest risk:** Building a broad 8-feature platform across TS + Python with smaller local coder models can crack at the seams if verification is skipped. Mitigation: `packages/contracts`, `docs/context/review.md` self-learning ledger, strict TDD-first milestones, and final `/bughunter` + `/ponytail-audit` in Antigravity.
+- **This week's single action:** Paste **Milestone 1** into VS Code Cline, get `packages/contracts` + `infra/` + `mock-provider` green, and march cleanly through Milestones 1–7 to a verified public GitHub repo.
+
+*(Disclaimer: Board memos apply published frameworks; financial figures are estimates; buyer panel is intentionally unrun to avoid fabricated data. Not financial, legal, or tax advice.)*

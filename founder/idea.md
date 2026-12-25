@@ -1,0 +1,7 @@
+# Tomato AI Platform
+
+- What it is: Self-hosted, multi-service OpenAI-compatible LLM gateway and control plane giving 40 internal product teams resilient multi-provider routing, hard INR (₹) budgets, per-team semantic caching, India-first PII guardrails, async tracing, prompt registry, evals, and shadow traffic.
+- Who it is for: Platform/AI engineering teams at Indian growth-stage & enterprise companies (modeled on Tomato's 40 product teams calling 5 LLM providers directly) subject to unpredictable bills, provider outages, prompt drift, and DPDP Act PII compliance.
+- What it sells, at what price: Open-source self-hosted core (₹0) + planned commercial Control Plane / Managed VPC tier for multi-team enterprises (hypothesis to test: ₹49,000/month platform fee, 0% token markup — vs OpenRouter 5.5–8% and LiteLLM ~$30k/yr Enterprise).
+- Where and how: Online B2B developer platform / self-hosted Docker Compose & Kubernetes VPC deployment; hackathon build for AccioJob India AI Open Hackathon, evolving into an open-core India-first LLM gateway.
+- Budget and constraints: Hackathon sprint with $0 local/free-tier tooling (Node 26, pnpm 12, Python 3.13, Docker 29, Postgres+pgvector, Redis Streams); must expose exact OpenAI-compatible `/v1/chat/completions`, `X-Tomato-Chaos: fail-provider=<name>`, `POST /api/eval/team`, `GET /api/eval/providers`, auto-routing for unknown model names (`"auto"`), <50ms p95 gateway overhead at 50 concurrent streams, and a public GitHub repo created after brief unlock.
