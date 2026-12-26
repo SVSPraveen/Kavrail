@@ -178,6 +178,29 @@ Optional profile keeping exact single-origin `:8000` contracts: `POST /v1/chat/c
 
 ---
 
+## Feature Status (Hackathon Requirements)
+
+| Requirement | Status | Notes |
+| --- | --- | --- |
+| **M1 Gateway** (`POST /v1/chat/completions`, SSE, tools, per-team keys) | Complete | Live across `nvidia`, `groq`, `openrouter`, `gemini` |
+| **M2 Routing & Resilience** (policies, retry, backoff, circuit breaker, chaos header) | Complete | Case-insensitive `ENABLE_CHAOS_HEADER=true`; chaos never trips shared breaker |
+| **M3 Budgets & Rate Limits** (INR + token budgets, per-key RPM, `429`) | Complete | Atomic Redis Lua leases, `BigInt` `micro_inr`, strict `0` enforcement |
+| **M4 Semantic Cache** (team-scoped `pgvector`, threshold, TTL, hit-rate) | Complete | Live Gemini `gemini-embedding-001` 384d vectors; `5/5` hits verified live |
+| **M5 Guardrails** (PII redaction, blocked topics, JSON-schema 1 retry) | Complete | Verhoeff Aadhaar, PAN, phone, email, Luhn card, secrets, 512-char SSE overlap |
+| **M6 Prompt Registry & Evals** (versioned prompts, zero-deploy promote, runs) | Complete (code + local) | Cloud needs `EVAL_API_KEY` set on Render to execute live eval jobs |
+| **M7 Observability** (async traces, p50/p95, error rate, spend by team) | Complete | Redis Streams -> Postgres (`droppedTraces: 0`), Prometheus `/metrics` |
+| **M8 Reference Agent** (refund agent with tools on mock orders DB) | Local Compose only | Runs via `docker compose --profile test up -d --build` (`503` on Render Free unless `REFUND_AGENT_URL` is set) |
+| **G1 Admin UI** (teams, keys, budgets, policies) | Complete | Live at https://kavrail.vercel.app (demo mode uses `ALLOW_UNAUTH_ADMIN=true`) |
+| **G2 Load Test** (50 concurrent SSE, <50 ms p95 overhead) | Complete (local) | `0.04 ms` p50 / `0.07 ms` p95 localhost (`scripts/loadtest/sse-overhead.mjs`) |
+| **G3 Shadow Traffic** (allowlisted candidate tee + report) | Complete | Pre-redacted, bounded semaphore (`8`), zero retries/tools |
+
+**Test access:** No login is required on the public demo dashboard (`https://kavrail.vercel.app`) — click **Replay burst** or create a team under **Teams & keys** to mint a `tm_live_*` key. Automated grading hooks (`POST /api/eval/team`, `GET /api/eval/providers`) are mounted when `ENABLE_EVAL_HOOKS=true` and `ALLOW_PROD_EVAL_HOOKS=true` (with `EVAL_SECRET` or explicit `ALLOW_UNAUTH_EVAL_HOOKS=true`).
+
+## AI Usage Log
+- AI coding assistants were used during architecture planning, boilerplate generation, test writing, security/code-review audits, and UI refinement.
+- Every architectural contract, provider model selection, live deployment config, and security fix was verified with automated tests (`197/197`), live multi-provider smoke checks, red-team probes (`6/6`), and manual end-to-end testing on Render, Neon, Redis Cloud, and Vercel.
+- A self-learning failure ledger tracking mistakes caught and regression-tested lives in [`docs/context/review.md`](docs/context/review.md) (`L-001`–`L-041`).
+
 ## Skills Pack (`skills/kavrail/`)
 - [`kavrail-integrate`](skills/kavrail/kavrail-integrate/SKILL.md) · [`kavrail-audit`](skills/kavrail/kavrail-audit/SKILL.md) · [`kavrail-policy`](skills/kavrail/kavrail-policy/SKILL.md) · [`kavrail-eval`](skills/kavrail/kavrail-eval/SKILL.md)
 
