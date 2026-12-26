@@ -9,6 +9,8 @@ export interface TeamRecord {
   name: string;
   budget_micro_inr: string;
   spent_micro_inr: string;
+  token_budget: string | null;
+  tokens_used: string;
   rpm: number;
   blocked_topics: string[];
   route_policy: RoutePolicy;
@@ -110,6 +112,7 @@ export interface ControlPlaneStore {
   createTeam(input: {
     name: string;
     budget_inr?: number;
+    token_budget?: number | null;
     rpm?: number;
     blocked_topics?: string[];
     route_policy?: RoutePolicy;
@@ -120,6 +123,7 @@ export interface ControlPlaneStore {
     patch: Partial<{
       name: string;
       budget_inr: number;
+      token_budget: number | null;
       rpm: number;
       blocked_topics: string[];
       route_policy: RoutePolicy;
@@ -148,6 +152,8 @@ export interface ControlPlaneStore {
   getEvalRun(runId: string): Promise<EvalRunRecord | null>;
   listTraces(filter: { team_id?: string; trace_id?: string; provider?: string; is_shadow?: boolean; limit?: number }): Promise<TraceRow[]>;
   getTraceWaterfall(traceId: string, teamId?: string): Promise<TraceRow[]>;
+  getAggregatedMetrics?(teamId?: string): Promise<ReturnType<typeof computeMetrics>>;
+  getAggregatedShadowReport?(teamId?: string): Promise<ReturnType<typeof computeShadowReport>>;
 }
 
 export function hashApiKey(rawKey: string, pepper: string): string {
@@ -260,6 +266,7 @@ export class InMemoryControlPlaneStore implements ControlPlaneStore {
   async createTeam(input: {
     name: string;
     budget_inr?: number;
+    token_budget?: number | null;
     rpm?: number;
     blocked_topics?: string[];
     route_policy?: RoutePolicy;
@@ -269,6 +276,8 @@ export class InMemoryControlPlaneStore implements ControlPlaneStore {
       name: input.name,
       budget_micro_inr: inrToMicro(input.budget_inr ?? 1000).toString(),
       spent_micro_inr: '0',
+      token_budget: input.token_budget === undefined || input.token_budget === null ? null : String(input.token_budget),
+      tokens_used: '0',
       rpm: input.rpm ?? 60,
       blocked_topics: input.blocked_topics ?? [],
       route_policy: input.route_policy ?? 'cheapest',
@@ -294,6 +303,9 @@ export class InMemoryControlPlaneStore implements ControlPlaneStore {
       ...existing,
       ...(patch.name !== undefined ? { name: patch.name } : {}),
       ...(patch.budget_inr !== undefined ? { budget_micro_inr: inrToMicro(patch.budget_inr).toString() } : {}),
+      ...(patch.token_budget !== undefined
+        ? { token_budget: patch.token_budget === null ? null : String(patch.token_budget) }
+        : {}),
       ...(patch.rpm !== undefined ? { rpm: patch.rpm } : {}),
       ...(patch.blocked_topics !== undefined ? { blocked_topics: patch.blocked_topics } : {}),
       ...(patch.route_policy !== undefined ? { route_policy: patch.route_policy } : {}),
@@ -464,21 +476,21 @@ export class InMemoryControlPlaneStore implements ControlPlaneStore {
 export class PgControlPlaneStore implements ControlPlaneStore {
   constructor(private readonly pool: Pool) {}
 
-  async createTeam(input: { name: string; budget_inr?: number; rpm?: number; blocked_topics?: string[]; route_policy?: RoutePolicy }): Promise<TeamRecord> {
+  async createTeam(input: { name: string; budget_inr?: number; token_budget?: number | null; rpm?: number; blocked_topics?: string[]; route_policy?: RoutePolicy }): Promise<TeamRecord> {
     const teamId = `team_${crypto.randomBytes(6).toString('hex')}`;
     const res = await this.pool.query(
-      `INSERT INTO teams (team_id, name, budget_micro_inr, rpm, blocked_topics, route_policy)
-       VALUES ($1,$2,$3,$4,$5,$6)
-       RETURNING team_id, name, budget_micro_inr::text, spent_micro_inr::text, rpm, blocked_topics,
+      `INSERT INTO teams (team_id, name, budget_micro_inr, token_budget, rpm, blocked_topics, route_policy)
+       VALUES ($1,$2,$3,$4,$5,$6,$7)
+       RETURNING team_id, name, budget_micro_inr::text, spent_micro_inr::text, token_budget::text, tokens_used::text, rpm, blocked_topics,
          route_policy, shadow_enabled, shadow_provider, shadow_sample_rate::float, pii_mode, config_version, created_at`,
-      [teamId, input.name, inrToMicro(input.budget_inr ?? 1000).toString(), input.rpm ?? 60, input.blocked_topics ?? [], input.route_policy ?? 'cheapest'],
+      [teamId, input.name, inrToMicro(input.budget_inr ?? 1000).toString(), input.token_budget ?? null, input.rpm ?? 60, input.blocked_topics ?? [], input.route_policy ?? 'cheapest'],
     );
     return res.rows[0] as TeamRecord;
   }
 
   async listTeams(): Promise<TeamRecord[]> {
     const res = await this.pool.query(
-      `SELECT team_id, name, budget_micro_inr::text, spent_micro_inr::text, rpm, blocked_topics,
+      `SELECT team_id, name, budget_micro_inr::text, spent_micro_inr::text, token_budget::text, tokens_used::text, rpm, blocked_topics,
          route_policy, shadow_enabled, shadow_provider, shadow_sample_rate::float, pii_mode, config_version, created_at
        FROM teams ORDER BY created_at DESC LIMIT 200`,
     );
@@ -494,6 +506,7 @@ export class PgControlPlaneStore implements ControlPlaneStore {
     };
     if (patch.name !== undefined) push('name', patch.name);
     if (patch.budget_inr !== undefined) push('budget_micro_inr', inrToMicro(patch.budget_inr).toString());
+    if (patch.token_budget !== undefined) push('token_budget', patch.token_budget === null ? null : String(patch.token_budget));
     if (patch.rpm !== undefined) push('rpm', patch.rpm);
     if (patch.blocked_topics !== undefined) push('blocked_topics', patch.blocked_topics);
     if (patch.route_policy !== undefined) push('route_policy', patch.route_policy);
@@ -504,7 +517,7 @@ export class PgControlPlaneStore implements ControlPlaneStore {
     vals.push(teamId);
     const res = await this.pool.query(
       `UPDATE teams SET ${sets.join(', ')} WHERE team_id = $${vals.length}
-       RETURNING team_id, name, budget_micro_inr::text, spent_micro_inr::text, rpm, blocked_topics,
+       RETURNING team_id, name, budget_micro_inr::text, spent_micro_inr::text, token_budget::text, tokens_used::text, rpm, blocked_topics,
          route_policy, shadow_enabled, shadow_provider, shadow_sample_rate::float, pii_mode, config_version, created_at`,
       vals,
     );
@@ -563,13 +576,28 @@ export class PgControlPlaneStore implements ControlPlaneStore {
 
   async addPromptVersion(promptId: string, input: { template: string; variables?: string[] }): Promise<PromptVersionRecord | null> {
     const vars = input.variables ?? extractTemplateVars(input.template);
-    const res = await this.pool.query(
-      `INSERT INTO prompt_versions (prompt_version_id, prompt_id, version, template, variables, is_live)
-       SELECT $1, $2, COALESCE(MAX(version), 0) + 1, $3, $4, FALSE FROM prompt_versions WHERE prompt_id = $2
-       RETURNING *`,
-      [`prmv_${crypto.randomBytes(5).toString('hex')}`, promptId, input.template, vars],
-    );
-    return (res.rows[0] as PromptVersionRecord) ?? null;
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      const lock = await client.query(`SELECT prompt_id FROM prompts WHERE prompt_id = $1 FOR UPDATE`, [promptId]);
+      if (!lock.rows[0]) {
+        await client.query('ROLLBACK');
+        return null;
+      }
+      const res = await client.query(
+        `INSERT INTO prompt_versions (prompt_version_id, prompt_id, version, template, variables, is_live)
+         SELECT $1, $2, COALESCE(MAX(version), 0) + 1, $3, $4, FALSE FROM prompt_versions WHERE prompt_id = $2
+         RETURNING *`,
+        [`prmv_${crypto.randomBytes(5).toString('hex')}`, promptId, input.template, vars],
+      );
+      await client.query('COMMIT');
+      return (res.rows[0] as PromptVersionRecord) ?? null;
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
+    }
   }
 
   async promotePromptVersion(promptId: string, version: number): Promise<PromptVersionRecord | null> {
@@ -734,6 +762,136 @@ export class PgControlPlaneStore implements ControlPlaneStore {
           [traceId],
         );
     return res.rows.map((r) => coerceTraceRow(r as Record<string, unknown>));
+  }
+
+  async getAggregatedMetrics(teamId?: string): Promise<ReturnType<typeof computeMetrics>> {
+    const where = teamId ? 'WHERE is_shadow = FALSE AND team_id = $1' : 'WHERE is_shadow = FALSE';
+    const vals = teamId ? [teamId] : [];
+    const aggRes = await this.pool.query<{
+      total_requests: string;
+      p50_latency_ms: string | null;
+      p95_latency_ms: string | null;
+      p95_overhead_ms: string | null;
+      errors: string;
+      cache_hits: string;
+      total_spend_micro_inr: string | null;
+    }>(
+      `SELECT
+         COUNT(*)::text AS total_requests,
+         percentile_cont(0.50) WITHIN GROUP (ORDER BY total_latency_ms)::text AS p50_latency_ms,
+         percentile_cont(0.95) WITHIN GROUP (ORDER BY total_latency_ms)::text AS p95_latency_ms,
+         percentile_cont(0.95) WITHIN GROUP (ORDER BY gateway_overhead_ms)::text AS p95_overhead_ms,
+         COUNT(*) FILTER (WHERE status_code >= 400)::text AS errors,
+         COUNT(*) FILTER (WHERE cache_hit = TRUE)::text AS cache_hits,
+         COALESCE(SUM(cost_micro_inr), 0)::text AS total_spend_micro_inr
+       FROM traces ${where}`,
+      vals,
+    );
+    const teamRes = await this.pool.query<{ team_id: string; spend_micro_inr: string }>(
+      `SELECT team_id, COALESCE(SUM(cost_micro_inr), 0)::text AS spend_micro_inr
+       FROM traces ${where}
+       GROUP BY team_id
+       ORDER BY SUM(cost_micro_inr) DESC
+       LIMIT 200`,
+      vals,
+    );
+    const a = aggRes.rows[0];
+    const total = Number(a?.total_requests ?? 0);
+    const totalMicro = BigInt(a?.total_spend_micro_inr ?? '0');
+    return {
+      total_requests: total,
+      p50_latency_ms: Number(Number(a?.p50_latency_ms ?? 0).toFixed(2)),
+      p95_latency_ms: Number(Number(a?.p95_latency_ms ?? 0).toFixed(2)),
+      p95_overhead_ms: Number(Number(a?.p95_overhead_ms ?? 0).toFixed(2)),
+      error_rate: total === 0 ? 0 : Number((Number(a?.errors ?? 0) / total).toFixed(4)),
+      cache_hit_rate: total === 0 ? 0 : Number((Number(a?.cache_hits ?? 0) / total).toFixed(4)),
+      total_spend_micro_inr: totalMicro.toString(),
+      total_spend_inr: microToInr(totalMicro),
+      spend_by_team: teamRes.rows.map((r) => ({
+        team_id: r.team_id,
+        spend_micro_inr: r.spend_micro_inr,
+        spend_inr: microToInr(BigInt(r.spend_micro_inr)),
+      })),
+    };
+  }
+
+  async getAggregatedShadowReport(teamId?: string): Promise<ReturnType<typeof computeShadowReport>> {
+    const cond = teamId ? 'AND s.team_id = $1' : '';
+    const vals = teamId ? [teamId] : [];
+    const aggRes = await this.pool.query<{
+      shadow_requests: string;
+      matched_pairs: string;
+      avg_primary_latency_ms: string | null;
+      avg_shadow_latency_ms: string | null;
+      avg_primary_cost_micro: string | null;
+      avg_shadow_cost_micro: string | null;
+      shadow_errors: string;
+    }>(
+      `SELECT
+         COUNT(*)::text AS shadow_requests,
+         COUNT(p.request_id)::text AS matched_pairs,
+         AVG(p.total_latency_ms)::text AS avg_primary_latency_ms,
+         AVG(s.total_latency_ms)::text AS avg_shadow_latency_ms,
+         AVG(p.cost_micro_inr)::text AS avg_primary_cost_micro,
+         AVG(s.cost_micro_inr)::text AS avg_shadow_cost_micro,
+         COUNT(*) FILTER (WHERE s.status_code >= 400)::text AS shadow_errors
+       FROM traces s
+       LEFT JOIN traces p
+         ON p.is_shadow = FALSE AND p.request_id = regexp_replace(s.request_id, ':shadow$', '')
+       WHERE s.is_shadow = TRUE ${cond}`,
+      vals,
+    );
+    const sampleRes = await this.pool.query<{
+      trace_id: string;
+      primary_provider: string | null;
+      shadow_provider: string;
+      shadow_model: string;
+      primary_latency_ms: string | null;
+      shadow_latency_ms: string;
+      shadow_status: string;
+    }>(
+      `SELECT
+         s.trace_id,
+         p.provider AS primary_provider,
+         s.provider AS shadow_provider,
+         s.resolved_model AS shadow_model,
+         p.total_latency_ms::text AS primary_latency_ms,
+         s.total_latency_ms::text AS shadow_latency_ms,
+         s.status_code::text AS shadow_status
+       FROM traces s
+       LEFT JOIN traces p
+         ON p.is_shadow = FALSE AND p.request_id = regexp_replace(s.request_id, ':shadow$', '')
+       WHERE s.is_shadow = TRUE ${cond}
+       ORDER BY s.created_at DESC
+       LIMIT 20`,
+      vals,
+    );
+    const a = aggRes.rows[0];
+    const shadowReqs = Number(a?.shadow_requests ?? 0);
+    const primaryLat = Number(Number(a?.avg_primary_latency_ms ?? 0).toFixed(2));
+    const shadowLat = Number(Number(a?.avg_shadow_latency_ms ?? 0).toFixed(2));
+    const primaryCost = microToInr(Math.round(Number(a?.avg_primary_cost_micro ?? 0)));
+    const shadowCost = microToInr(Math.round(Number(a?.avg_shadow_cost_micro ?? 0)));
+    return {
+      shadow_requests: shadowReqs,
+      matched_pairs: Number(a?.matched_pairs ?? 0),
+      avg_primary_latency_ms: primaryLat,
+      avg_shadow_latency_ms: shadowLat,
+      latency_delta_ms: Number((shadowLat - primaryLat).toFixed(2)),
+      avg_primary_cost_inr: primaryCost,
+      avg_shadow_cost_inr: shadowCost,
+      cost_delta_inr: Number((shadowCost - primaryCost).toFixed(6)),
+      shadow_error_rate: shadowReqs === 0 ? 0 : Number((Number(a?.shadow_errors ?? 0) / shadowReqs).toFixed(4)),
+      samples: sampleRes.rows.map((r) => ({
+        trace_id: r.trace_id,
+        primary_provider: r.primary_provider ?? 'unknown',
+        shadow_provider: r.shadow_provider,
+        shadow_model: r.shadow_model,
+        primary_latency_ms: Number(r.primary_latency_ms ?? 0),
+        shadow_latency_ms: Number(r.shadow_latency_ms ?? 0),
+        shadow_status: Number(r.shadow_status ?? 0),
+      })),
+    };
   }
 }
 

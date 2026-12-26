@@ -12,12 +12,16 @@
   - All 9 Docker Compose containers running cleanly (`admin-ui-1`, `caddy-1`, `control-plane-1`, `gateway-1`, `mock-provider-1`, `postgres-1` healthy, `redis-1` healthy, `refund-agent-1`, `worker-1`), with `GET /metrics` exposed on `:8000` (`kavrail_dropped_traces_total 0`, zero open breakers across all 4 providers) and structured JSON Pino logs with zero leaked secrets or `FSTDEP023` warnings.
   - `POST /api/demo/burst` verified live exercising all 4 providers (`nvidia`, `groq`, `openrouter`, `gemini`) + `guardrail` `403` under both `chaos_provider: "nvidia"` and `chaos_provider: "groq"`.
   - `node scripts/smoke.mjs http://localhost:8000` **PASS**, `python tools/redteam/kavrail_redteam.py http://localhost:8000` **6 / 6 PASS**, `node packages/cli/dist/cli.js replay examples/cassette-smoke.json http://localhost:8000` **2 / 2 PASS**.
-- [x] **Automated Suite & Load Test (`166 / 166` TS freshly verified; `6 / 6` Python unchanged):**
-  - `pnpm -r test`: **21 files / 166 TS tests passed** (`packages/contracts`: 42, `packages/cli`: 18, `services/mock-provider`: 10, `services/gateway`: 74, `services/worker`: 12, `services/control-plane`: 10).
-  - `python -m unittest discover -s services/refund-agent/tests -v`: **6 / 6 passed** (prior run, unchanged).
+- [x] **M3/M4/Audit Hardening & `/unslop` UI Refresh (`2026-12-27`, `L-038`):**
+  - Added per-team `token_budget` / `tokens_used` enforcement (atomic Redis Lua + `InMemoryLedger` + `PgTraceRepository` + `teams` SQL + `control-plane` + `admin-ui` meters), strict `0` enforcement even for `$0` free models, `'expired'`-safe late settle, and `hydrateMax` reconnect rehydration.
+  - Enabled live **Gemini `gemini-embedding-001`** (`384`-dim L2-normalized MRL vectors) semantic cache auto-fallback (`1` embed per miss, `embeddingModel` scope hash, 60s expiry prune, `kavrail_cache_{hits,misses,errors}_total`), verified live on `:8000` (`MISS` → paraphrased `HIT` → Team B `MISS`).
+  - Applied `/bughunter` + `/ponytail-audit` fixes across `gateway`, `control-plane`, `worker`, `refund-agent`, `kavrail-cli`, `Caddyfile`, and `docker-compose.yml`.
+  - Elevated `apps/admin-ui` with `/unslop` discipline (`SLOP_HITS=0`): neutral graphite ramp, geometric `KavrailMark`, grouped nav + `:8000` telemetry strip, shared `Drawer` & `BudgetMeter`, damped `SpringNumber`, crosshair chart with `50 ms` SLO line, Overview hydrated from `/api/traces` + named team budget meters, `/traces` filter bar + copy actions, `/teams` token budget editor drawer, `/shadow` mirrored latency bars, `/agent` live mock orders rail, and `/guardrails` blocked-topic checker tab.
+- [x] **Automated Suite & Load Test (`185 / 185` passing):**
+  - `pnpm -r test`: **22 files / 176 TS tests passed** (`packages/contracts`: 42, `packages/cli`: 18, `services/mock-provider`: 10, `services/gateway`: 84, `services/worker`: 12, `services/control-plane`: 10).
+  - `python -m unittest discover -s services/refund-agent/tests -v`: **9 / 9 passed** (`0.057s`).
   - `pnpm -r typecheck` (7/7 TS packages) & `pnpm -r build` (7/7 TS packages + Next.js `10/10` static pages) exit `0`.
-  - `node packages/cli/dist/cli.js canary`: **10 / 10 passed**; `node packages/cli/dist/cli.js demo`: **all 6 live checks PASS** (exit `0`).
-  - `node scripts/loadtest/sse-overhead.mjs`: `50 / 50` OK (`0` failed), `wall_ms: 302.3`, `gateway_overhead_p50_ms: 0.1`, `gateway_overhead_p95_ms: 0.23` (`<50 ms` p95 pass).
+  - `node scripts/loadtest/sse-overhead.mjs`: `50 / 50` OK (`0` failed), `wall_ms: 171.72`, `gateway_overhead_p50_ms: 0.04`, `gateway_overhead_p95_ms: 0.07` (`<50 ms` p95 pass).
 
 ## Resolved Follow-Ups
 - [x] Wire `PgOrderRepository` in `services/refund-agent` (`orders.py`) — wired in `main.py` + `orders.py` (`ORD-1004` `status: "refunded"`, `refund_ref: "RFD-EXISTING"` verified on `:8000/api/agent/orders`).
@@ -29,6 +33,6 @@
 - [x] **Standalone zero-Docker CLI proxy & MCP `stdio` wrapper (`packages/cli` v0.2.0):** Zero runtime npm deps; loopback `127.0.0.1` OpenAI `/v1/chat/completions` & Anthropic `/v1/messages` proxy (`warn` default / `--mode enforce`, 512-char overlap SSE redaction, SSRF guard w/ `redirect: 'manual'`, integer `MicroBudgetCap`), real `stdio` MCP proxy (`shell: false`, persisted `0o600` SHA-256 pins, loop breaker `-32002`, rug-pull block `-32001`, bidirectional scrub, pure JSON-RPC stdout), NFKC/zero-width/URL/JSON-escape/base64 vault + Verhoeff/Luhn, secret-free JSONL audit log, `canary` (10/10), and live `demo`.
 
 ## Honest Remaining Gaps
-- **External embedding configuration (`pgvector` semantic cache):** Tenant-isolated semantic cache is implemented and ready, but stays inert by default (`kavrail_cache_hits_total 0`) unless `EMBEDDING_PROVIDER_URL` and `EMBEDDING_API_KEY` are configured.
+- **Production auth hardening (if exposed publicly):** Wire a session/token flow for `apps/admin-ui` when `ADMIN_API_TOKEN` is enabled, add auth middleware on `/api/agent/*`, enable Redis `--requirepass`, and scope worker eval jobs to `job.team_id` instead of a global `EVAL_API_KEY`.
 - **README visual captures:** Add recorded Admin UI screenshots / 10–15s switchboard GIF to `README.md`.
-- **npm publishing & Git push:** Workspace is not yet a git repository (`git init -b main`, verify `.env` ignored, push via `gh auth login`), and `kavrail-cli` is not yet published to npm for `npx` zero-clone usage.
+- **Scale & hygiene follow-ups:** Pool connections in `PgOrderRepository`, add `xautoclaim` + bounded concurrency to `EvalJobConsumer`, deduplicate `gateway` vs `cli` redactors, and add CI Postgres+Redis integration tests.

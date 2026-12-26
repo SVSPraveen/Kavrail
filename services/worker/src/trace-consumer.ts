@@ -122,7 +122,7 @@ export class TraceConsumer {
         const raw = entry.fields.payload ?? '';
         await this.stream.xadd(
           DLQ_STREAM, 'MAXLEN', '~', '1000', '*',
-          'reason', reason, 'raw_preview', scrubDlqPreview(raw), 'failed_at', isoNow(),
+          'reason', scrubDlqPreview(reason), 'raw_preview', scrubDlqPreview(raw), 'failed_at', isoNow(),
         );
         await this.stream.xack(TRACE_STREAM, GROUP, entry.id);
         dlq += 1;
@@ -177,13 +177,26 @@ function isoNow(): string { return new Date().toISOString(); }
  * DLQ_STREAM so dead-letter logs never store raw credentials or user identifiers (L-004/L-015).
  */
 export function scrubDlqPreview(raw: string): string {
-  // Redact BEFORE slicing so secrets spanning byte 500 never leak half-truncated (L-015).
+  // Normalize & redact BEFORE slicing so obfuscated or boundary-spanning secrets never leak (L-015).
   return raw
+    .normalize('NFKC')
+    .replace(/[\u00AD\u034F\u180E\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF]|\p{Cf}/gu, '')
     .replace(/\b(?:postgres(?:ql)?|mysql|redis(?:s)?|mongodb(?:\+srv)?):\/\/[^\s"'<>]+/gi, '[REDACTED_DB_URL]')
     .replace(/\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/g, '[REDACTED_SECRET]')
     .replace(/\b(?:sk-|nvapi-|gsk_|AIza|ghp_|github_pat_|AKIA|xox[baprs]-|tm_live_)[A-Za-z0-9._-]{8,}\b/g, '[REDACTED_SECRET]')
     .replace(/\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g, '[REDACTED_EMAIL]')
     .replace(/\b[A-Z]{5}\d{4}[A-Z]\b/g, '[REDACTED_PAN]')
+    .replace(/\b(?:\d[ -]*?){13,19}\b/g, (m) => {
+      const d = m.replace(/\D/g, '');
+      if (d.length < 13 || d.length > 19) return m;
+      let sum = 0; let alt = false;
+      for (let i = d.length - 1; i >= 0; i--) {
+        let n = Number(d[i]);
+        if (alt) { n *= 2; if (n > 9) n -= 9; }
+        sum += n; alt = !alt;
+      }
+      return sum % 10 === 0 ? '[REDACTED_CARD]' : m;
+    })
     .replace(/(?:\+91[\s.-]?|91[\s.-]?|0)?[6-9]\d{4}[\s.-]?\d{5}\b/g, '[REDACTED_PHONE]')
     .replace(/(?<!\d)\+[1-9]\d{7,14}(?!\d)/g, '[REDACTED_PHONE]')
     .replace(/\b[2-9]\d{3}[\s-]?\d{4}[\s-]?\d{4}\b/g, '[REDACTED_AADHAAR]')

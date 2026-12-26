@@ -73,10 +73,10 @@ Verified across both `chaos_provider: "nvidia"` (`providers_exercised: ["nvidia"
 ### 3. CI Cassette Replay (`node packages/cli/dist/cli.js replay examples/cassette-smoke.json`)
 **`2 / 2 PASS` (exit `0`):** `blocked-topic-refusal` (`403`) and `chaos-failover-nvidia` (`200`, `provider=groq`).
 
-### 4. Prometheus `/metrics`, Container Logs & Automated Tests
-- Live `/metrics` and `/healthz` confirmed `kavrail_dropped_traces_total 0`, **zero open circuit breakers** (`nvidia`, `groq`, `openrouter`, `gemini` all `state: "closed"`), and structured JSON Pino logs with zero leaked secrets or `FSTDEP023` warnings.
-- **Automated suite (`172 / 172`):** `pnpm -r test` (`21` files / **`166` TS tests** freshly verified): `@tomato/contracts` (`42`), `kavrail-cli` (`18`), `@tomato/mock-provider` (`10`), `@tomato/gateway` (`74`), `@tomato/worker` (`12`), `@tomato/control-plane` (`10`); plus `services/refund-agent` (`6` Python tests, unchanged).
-- **Local G2 Load Test (`scripts/loadtest/sse-overhead.mjs`):** `50 / 50` concurrent SSE streams OK (`0` failed, `wall_ms: 302.3`), `0.1 ms` p50 / `0.23 ms` p95 gateway overhead (`pass_under_50ms_p95: true`, single-process localhost, `40 ms` mock provider sleep).
+### 4. Live `token_budget` (M3), Gemini `gemini-embedding-001` Semantic Cache (M4), `/metrics` & Automated Tests
+- **Live `:8000` proof (`2026-12-27`, 9/9 containers up, `0` errors):** `TOKEN_BUDGET_0` -> **`429 token_budget_exceeded`**, `TOKEN_BUDGET_50_VS_200` -> **`429 token_budget_exceeded`**, Team A prompt 1 -> `200 MISS (nvidia)`, Team A paraphrased prompt 2 -> **`200 HIT (semantic-cache)`** (`gemini-embedding-001`, 384-dim L2-normalized MRL vectors in `pgvector`), Team B identical prompt -> **`200 MISS (nvidia)`** (strict tenant isolation), `kavrail_cache_errors_total 0`, `kavrail_dropped_traces_total 0`, **zero open circuit breakers**, and Caddy security headers (`nosniff`, `DENY`, `Referrer-Policy`) active.
+- **Automated suite (`185 / 185` passing):** `pnpm -r test` (`22` files / **`176` TS tests**): `@tomato/contracts` (`42`), `kavrail-cli` (`18`), `@tomato/mock-provider` (`10`), `@tomato/gateway` (`84`), `@tomato/worker` (`12`), `@tomato/control-plane` (`10`); plus `services/refund-agent` (**`9 / 9` Python tests** in `0.057s`).
+- **Local G2 Load Test (`scripts/loadtest/sse-overhead.mjs`):** `50 / 50` concurrent SSE streams OK (`0` failed, `wall_ms: 171.72`), `0.04 ms` p50 / `0.07 ms` p95 gateway overhead (`pass_under_50ms_p95: true`, single-process localhost, `40 ms` mock provider sleep).
 
 ---
 
@@ -139,7 +139,8 @@ Optional profile keeping exact single-origin `:8000` contracts: `POST /v1/chat/c
 ---
 
 ## Honest Remaining Notes
-- **Semantic cache (`pgvector`)**: Ready and tenant-isolated; set `EMBEDDING_PROVIDER_URL` + `EMBEDDING_API_KEY` (e.g., Cloudflare Workers AI `@cf/baai/bge-small-en-v1.5`, 384-dim) to activate embeddings.
+- **Semantic cache (`pgvector`)**: Auto-activates using **`GEMINI_API_KEY`** + `gemini-embedding-001` (`384`-dim L2-normalized) whenever `EMBEDDING_PROVIDER_URL` is blank, or accepts any OpenAI-compatible embedding URL (`EMBEDDING_PROVIDER_URL` + `EMBEDDING_API_KEY`). Set `SEMANTIC_CACHE_ENABLED=false` to disable.
+- **Production hardening before public internet exposure**: Enable `ADMIN_API_TOKEN` (+ UI session/BFF auth), auth on `/api/agent/*`, Redis `--requirepass`, per-team eval keys inside `worker`, and keep `ENABLE_CHAOS_HEADER=false` (now the Compose default).
 - **Polyglot Rust/Go threshold**: Gateway stays TypeScript (`0.23 ms` p95 localhost vs `370.5–3972.8 ms` live multi-provider LLM latency) with Python handling LangGraph + red-team probes, Lua handling atomic leases, SQL handling durable state, and Caddy handling edge SSE. Extract a Rust/Go edge binary only if CPU-bound past 5,000 concurrent streams.
 - **Admin UI screenshots / GIF**: Add live captures once recorded in Chrome for the README fold.
 - **Internal workspace package names**: `@tomato/*` and `tomato:traces` stay stable internally; public branding is **Kavrail**.

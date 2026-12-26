@@ -105,4 +105,50 @@ describe('InMemoryLedger', () => {
     const r = await ledger.reserve(paramsOver({ requestId: 'e-3', worstCaseMicro: 20n, budgetMicroInr: 100 }));
     expect(r.ok).toBe(true);
   });
+
+  it('strictly blocks budgetMicroInr === 0 even for free $0 models', async () => {
+    const ledger = new InMemoryLedger();
+    const r = await ledger.reserve(paramsOver({ requestId: 'z-1', worstCaseMicro: 0n, budgetMicroInr: 0 }));
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.reason).toBe('budget_exceeded');
+  });
+
+  it('enforces per-team tokenBudget (0 blocks, null unlimited, concurrency exact, settle delta & duplicate-safe)', async () => {
+    const ledger = new InMemoryLedger();
+    const zero = await ledger.reserve(paramsOver({ requestId: 't0', worstCaseMicro: 0n, worstCaseTokens: 10n, tokenBudget: 0 }));
+    expect(zero.ok).toBe(false);
+    if (!zero.ok) expect(zero.reason).toBe('token_budget_exceeded');
+
+    const unlim = await ledger.reserve(paramsOver({ requestId: 'tu', worstCaseMicro: 0n, worstCaseTokens: 999999n, tokenBudget: null }));
+    expect(unlim.ok).toBe(true);
+
+    const burstLedger = new InMemoryLedger();
+    const burst = await Promise.all(
+      Array.from({ length: 10 }, (_, i) =>
+        burstLedger.reserve(paramsOver({ requestId: `tb-${i}`, worstCaseMicro: 0n, worstCaseTokens: 100n, tokenBudget: 350 })),
+      ),
+    );
+    expect(burst.filter((x) => x.ok).length).toBe(3);
+    expect(burst.filter((x) => !x.ok).every((x) => !x.ok && x.reason === 'token_budget_exceeded')).toBe(true);
+
+    // Settle actualTokens < worstCase frees unused reserved tokens.
+    expect(await burstLedger.settle('tb-0', 0n, 'team-1', false, 20n)).toBe(1);
+    expect(await burstLedger.settle('tb-0', 0n, 'team-1', false, 999n)).toBe(0);
+    const afterSettle = await burstLedger.reserve(paramsOver({ requestId: 'tb-after', worstCaseMicro: 0n, worstCaseTokens: 100n, tokenBudget: 350 }));
+    expect(afterSettle.ok).toBe(true);
+  });
+
+  it('late settle after sweepExpired still charges actual spend and tokens without double-refunding', async () => {
+    let now = 1_000_000_000_000;
+    const ledger = new InMemoryLedger({ nowMs: () => now });
+    await ledger.reserve(paramsOver({ requestId: 'sw-1', worstCaseMicro: 50n, worstCaseTokens: 50n, budgetMicroInr: 100, tokenBudget: 100 }));
+    now += 300_001;
+    expect(await ledger.sweepExpired()).toBe(1);
+    expect(await ledger.settle('sw-1', 80n, 'team-1', false, 80n)).toBe(1);
+    expect(await ledger.settle('sw-1', 80n, 'team-1', false, 80n)).toBe(0);
+    const blocked = await ledger.reserve(paramsOver({ requestId: 'sw-2', worstCaseMicro: 30n, budgetMicroInr: 100 }));
+    expect(blocked.ok).toBe(false);
+    const tokBlocked = await ledger.reserve(paramsOver({ requestId: 'sw-3', worstCaseMicro: 0n, worstCaseTokens: 30n, tokenBudget: 100 }));
+    expect(tokBlocked.ok).toBe(false);
+  });
 });

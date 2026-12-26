@@ -266,7 +266,7 @@ export default function PromptsPage() {
     }
     setSavingVersion(true);
     try {
-      const res = await fetch(`/api/prompts/${prompt.prompt_id}/versions`, {
+      const res = await fetch(`/api/prompts/${encodeURIComponent(prompt.prompt_id)}/versions`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ template: newVersionTemplate.trim() }),
@@ -292,7 +292,7 @@ export default function PromptsPage() {
     if (!window.confirm(`Promote ${prompt.name} v${version} to live traffic?`)) return;
     setPromotingId(`${prompt.prompt_id}:${version}`);
     try {
-      const res = await fetch(`/api/prompts/${prompt.prompt_id}/promote`, {
+      const res = await fetch(`/api/prompts/${encodeURIComponent(prompt.prompt_id)}/promote`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ version }),

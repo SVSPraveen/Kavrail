@@ -63,6 +63,9 @@ export class McpProxySession {
       try {
         this.pins.loadFromFile(this.pinsFile);
       } catch (err) {
+        if (this.mode === 'enforce') {
+          throw new Error(`Refusing startup: failed to parse pins file "${this.pinsFile}": ${(err as Error).message}`);
+        }
         this.log(`[kavrail-mcp] WARN failed to load pins file: ${(err as Error).message}`);
       }
     }
@@ -118,7 +121,7 @@ export class McpProxySession {
       this.log(`[kavrail-mcp] WARN loop breaker (${loop.pattern}) on tool "${toolName}" (use --mode enforce to block)`);
     }
 
-    const scanVault = this.mode === 'warn' ? new ReversibleVault() : this.vault;
+    const scanVault = new ReversibleVault();
     const scrubbed = scanVault.scrubDeep(args);
     if (scrubbed.swappedCount > 0) {
       if (this.mode === 'enforce') {
@@ -199,7 +202,7 @@ export class McpProxySession {
     }
 
     if (method === 'tools/call' && msg.result) {
-      const scanVault = this.mode === 'warn' ? new ReversibleVault() : this.vault;
+      const scanVault = new ReversibleVault();
       const scrubbed = scanVault.scrubDeep(msg.result);
       if (scrubbed.swappedCount > 0) {
         if (this.mode === 'enforce') {

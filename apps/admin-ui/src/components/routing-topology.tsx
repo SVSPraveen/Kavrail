@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Play, Radio, ShieldAlert } from 'lucide-react';
-import { formatInr, StatusBadge } from '@/components/ui';
+import { formatInrMicro, StatusBadge } from '@/components/ui';
 
 export interface LiveTraceEvent {
   event_id: string;
@@ -432,11 +432,11 @@ export function RoutingTopologyCanvas({
           aria-label="Live request routing topology from client through Caddy, Guardrail, Cache, Router, LLM providers, and Postgres trace store"
         >
           <defs>
-            <pattern id="nb-grid" width="28" height="28" patternUnits="userSpaceOnUse">
+            <pattern id="kv-grid" width="28" height="28" patternUnits="userSpaceOnUse">
               <path d="M 28 0 L 0 0 0 28" fill="none" stroke="var(--border-subtle)" strokeOpacity="0.45" strokeWidth="1" />
             </pattern>
           </defs>
-          <rect x="0" y="0" width="1120" height="300" fill="url(#nb-grid)" />
+          <rect x="0" y="0" width="1120" height="300" fill="url(#kv-grid)" />
 
           {EDGE_PATHS.map((e) => (
             <path
@@ -542,7 +542,7 @@ export function RoutingTopologyCanvas({
                   <span className="text-secondary tabular">{e.status_code}</span>
                   <span className="text-muted tabular">{e.gateway_overhead_ms.toFixed(1)}ms</span>
                   {e.pii_redacted_count > 0 ? <span className="text-status-info">pii:{e.pii_redacted_count}</span> : null}
-                  {e.cost_micro_inr > 0 ? <span className="text-primary tabular">{formatInr(e.cost_micro_inr / 1_000_000, 5)}</span> : null}
+                  {e.cost_micro_inr > 0 ? <span className="text-primary tabular">{formatInrMicro(e.cost_micro_inr)}</span> : null}
                 </motion.div>
               ))}
             </AnimatePresence>

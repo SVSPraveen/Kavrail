@@ -2,7 +2,7 @@
 > Managed by `/remember` (`save` / `restore`).
 
 ## Last Updated
-`2026-12-25` — Kavrail LIVE on `http://localhost:8000` + standalone zero-Docker `kavrail-cli` v0.2.0 (`166 / 166` TS tests freshly verified, `6 / 6` Python unchanged, `canary` 10/10, live `demo` PASS, `0.23 ms` p95 localhost overhead, zero open breakers, zero dropped traces).
+`2026-12-27` — Kavrail LIVE on `http://localhost:8000` (9/9 Docker containers healthy, public GitHub `SVSPraveen/Kavrail`, `185 / 185` tests passing, `0.07 ms` p95 localhost overhead, `token_budget` `429` + Gemini `gemini-embedding-001` 384d semantic cache `HIT`/`MISS` verified live, `/unslop` `SLOP_HITS=0`).
 
 ## Verified Live State
 - **All-4-Provider `POST /api/demo/burst`:**
@@ -16,10 +16,10 @@
   - `/healthz` & `/metrics`: `kavrail_dropped_traces_total 0`, **zero open circuit breakers** (`nvidia`, `groq`, `openrouter`, `gemini` all `state: "closed"`), `GET /api/agent/orders` verified `ORD-1004` (`status: "refunded"`, `refund_ref: "RFD-EXISTING"`).
   - `COMPAT_PROFILE=tomato` contracts verified on `:8000`: `GET /api/eval/providers`, `POST /api/eval/team`, `X-Tomato-Chaos: fail-provider=nvidia` -> `groq`, unknown model -> `nvidia`.
 - **Automated Tests & Build:**
-  - **`166 / 166` TS passing** (freshly verified): `contracts` `42`, `cli` `18`, `mock-provider` `10`, `gateway` `74`, `worker` `12`, `control-plane` `10`; `refund-agent` `6` Python (prior run, unchanged).
-  - `pnpm -r typecheck` (`7/7` TS packages) & `pnpm -r build` (`7/7` TS packages + Next.js `10/10` static pages) exit `0`.
-  - `kavrail-cli` v0.2.0: `packages/cli/src/{guards,audit,sse-redact,proxy,mcp-proxy,canary,cli}.ts` (zero runtime npm deps); `canary` **10/10**, live `demo` **PASS**.
-  - `node scripts/loadtest/sse-overhead.mjs`: `50 / 50` OK (`0` failed), `0.1 ms` p50 / `0.23 ms` p95 localhost overhead (`wall_ms: 302.3`).
+  - **`185 / 185` passing** (`176` TS + `9` Python): `contracts` `42`, `cli` `18`, `mock-provider` `10`, `gateway` `84`, `worker` `12`, `control-plane` `10`, `refund-agent` `9` (`0.057s`).
+  - `pnpm -r build` & `pnpm -r typecheck` (`7/7` TS packages + Next.js `10/10` static pages) exit `0`.
+  - `node scripts/loadtest/sse-overhead.mjs`: `50 / 50` OK (`0` failed), `0.04 ms` p50 / `0.07 ms` p95 localhost overhead (`wall_ms: 171.72`).
+  - Live `:8000` proof (`2026-12-27`): `smoke.mjs` PASS, `kavrail_redteam.py` `6/6`, `kavrail replay` `2/2`, `TOKEN_BUDGET_0=429`, `TOKEN_BUDGET_50_VS_200=429`, Gemini semantic cache `MISS` → paraphrased `HIT` → Team B `MISS` (`errors=0`, `droppedTraces=0`), Caddy `nosniff`/`DENY`/`Referrer-Policy` headers verified.
 - **UI:** `RoutingTopologyCanvas` driven by `EventSource('/api/stream')` with strict provider-lane attribution and chaos-fail selector, `SpringNumber`, `CommandPalette` (`Ctrl+K`), `layoutId` active nav, `/traces` waterfall drawer, `/guardrails` diff lab, `/teams` key list/revoke + policy/budget/RPM/topics/PII/shadow edit forms, `/prompts` v1/v2 creation, promote, and eval dataset/run forms.
 
 ## Remaining Optional / OSS Steps

@@ -50,22 +50,25 @@ export class PgTraceRepository {
           ],
         );
 
-        // Only count spend for request_ids actually NEW to spend_ledger
+        // Only count spend & tokens for request_ids actually NEW to spend_ledger
         // (RETURNING), so duplicate replays never double-charge teams.
+        const totalTokens = event.prompt_tokens + event.completion_tokens;
         const insertLedger = await client.query(
-          `INSERT INTO spend_ledger (request_id, team_id, cost_micro_inr, is_shadow)
-           VALUES ($1,$2,$3,$4)
+          `INSERT INTO spend_ledger (request_id, team_id, cost_micro_inr, tokens_used, is_shadow)
+           VALUES ($1,$2,$3,$4,$5)
            ON CONFLICT (request_id) DO NOTHING
            RETURNING request_id`,
-          [event.request_id, event.team_id, event.cost_micro_inr, event.is_shadow],
+          [event.request_id, event.team_id, event.cost_micro_inr, totalTokens, event.is_shadow],
         );
 
         if ((insertLedger.rowCount ?? 0) > 0 && !event.is_shadow) {
           await client.query(
             `UPDATE teams
-             SET spent_micro_inr = spent_micro_inr + $1, updated_at = NOW()
-             WHERE team_id = $2`,
-            [event.cost_micro_inr, event.team_id],
+             SET spent_micro_inr = spent_micro_inr + $1,
+                 tokens_used = tokens_used + $2,
+                 updated_at = NOW()
+             WHERE team_id = $3`,
+            [event.cost_micro_inr, totalTokens, event.team_id],
           );
         }
       }

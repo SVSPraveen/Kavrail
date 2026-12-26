@@ -2,6 +2,51 @@ import crypto from 'crypto';
 import type { Pool } from 'pg';
 import type { ChatCompletionRequest } from '@tomato/contracts';
 
+export const GEMINI_EMBEDDING_URL = 'https://generativelanguage.googleapis.com/v1beta/openai/embeddings';
+export const GEMINI_EMBEDDING_MODEL = 'gemini-embedding-001';
+
+export interface ResolvedEmbeddingConfig {
+  url: string;
+  apiKey: string;
+  model: string;
+  dim: number;
+  timeoutMs: number;
+}
+
+/**
+ * Resolve embedding config cleanly without leaking GEMINI_API_KEY to custom URLs.
+ * Falls back to Gemini's OpenAI-compatible gemini-embedding-001 endpoint when
+ * EMBEDDING_PROVIDER_URL is unset and GEMINI_API_KEY is present.
+ */
+export function resolveEmbeddingConfig(env: NodeJS.ProcessEnv): ResolvedEmbeddingConfig | undefined {
+  if (env.SEMANTIC_CACHE_ENABLED?.trim().toLowerCase() === 'false') return undefined;
+  const dim = Number(env.EMBEDDING_DIM) || 384;
+  const timeoutMs = Number(env.EMBEDDING_TIMEOUT_MS) || 2500;
+  const explicitUrl = env.EMBEDDING_PROVIDER_URL?.trim();
+  const explicitModel = env.EMBEDDING_MODEL?.trim();
+
+  if (explicitUrl) {
+    return {
+      url: explicitUrl,
+      apiKey: env.EMBEDDING_API_KEY?.trim() ?? '',
+      model: explicitModel || '@cf/baai/bge-small-en-v1.5',
+      dim,
+      timeoutMs,
+    };
+  }
+  const geminiKey = env.GEMINI_API_KEY?.trim();
+  if (geminiKey) {
+    return {
+      url: GEMINI_EMBEDDING_URL,
+      apiKey: geminiKey,
+      model: explicitModel || GEMINI_EMBEDDING_MODEL,
+      dim,
+      timeoutMs,
+    };
+  }
+  return undefined;
+}
+
 export interface Embedder {
   embed(text: string): Promise<number[]>;
 }
@@ -9,6 +54,7 @@ export interface Embedder {
 export interface SemanticCacheStore {
   lookup(teamId: string, scopeHash: string, embedding: number[], threshold: number): Promise<Record<string, unknown> | null>;
   save(teamId: string, scopeHash: string, redactedPrompt: string, responseJson: Record<string, unknown>, embedding: number[], ttlSeconds: number): Promise<void>;
+  pruneExpired?(): Promise<number>;
 }
 
 export interface CacheScopeInput {
@@ -18,6 +64,7 @@ export interface CacheScopeInput {
   toolSig: string | null;
   temperatureBucket: string;
   piiMode?: 'redact' | 'off';
+  embeddingModel?: string;
 }
 
 export function buildCacheScopeHash(input: CacheScopeInput): string {
@@ -49,6 +96,19 @@ function assertValidEmbedding(vec: number[], dim: number): void {
   }
 }
 
+export function normalizeL2(vec: number[]): number[] {
+  let sumSq = 0;
+  for (let i = 0; i < vec.length; i++) {
+    const v = vec[i] ?? 0;
+    sumSq += v * v;
+  }
+  const norm = Math.sqrt(sumSq);
+  if (norm === 0 || !Number.isFinite(norm)) {
+    throw new Error('Embedding vector has zero or non-finite norm');
+  }
+  return vec.map((v) => v / norm);
+}
+
 function cosineSimilarity(a: number[], b: number[]): number {
   let dot = 0;
   let normA = 0;
@@ -68,9 +128,9 @@ export class HttpEmbedder implements Embedder {
   constructor(
     private readonly url: string,
     private readonly apiKey: string,
-    private readonly model: string,
+    public readonly model: string,
     private readonly dim: number,
-    private readonly timeoutMs = 1500,
+    private readonly timeoutMs = 2500,
   ) {}
 
   async embed(text: string): Promise<number[]> {
@@ -88,7 +148,8 @@ export class HttpEmbedder implements Embedder {
     const vec = data.data?.[0]?.embedding;
     if (!Array.isArray(vec)) throw new Error('Embedder returned no vector');
     assertValidEmbedding(vec, this.dim);
-    return vec;
+    // gemini-embedding-001 returns unnormalized vectors when truncated via MRL (verified norm ~0.4257 at 384d).
+    return normalizeL2(vec);
   }
 }
 
@@ -114,7 +175,6 @@ export class InMemorySemanticCacheStore implements SemanticCacheStore {
     let best: CacheEntry | null = null;
     let bestSim = threshold;
     for (const e of this.entries) {
-      // Strict tenant + scope + TTL isolation (L-002).
       if (e.teamId !== teamId || e.scopeHash !== scopeHash || e.expiresAtMs <= now) continue;
       const sim = cosineSimilarity(embedding, e.embedding);
       if (sim >= bestSim) {
@@ -144,6 +204,15 @@ export class InMemorySemanticCacheStore implements SemanticCacheStore {
       hits: 0,
     });
     if (this.entries.length > 500) this.entries.shift();
+  }
+
+  async pruneExpired(): Promise<number> {
+    const now = Date.now();
+    const before = this.entries.length;
+    for (let i = this.entries.length - 1; i >= 0; i--) {
+      if ((this.entries[i]?.expiresAtMs ?? 0) <= now) this.entries.splice(i, 1);
+    }
+    return before - this.entries.length;
   }
 }
 
@@ -193,12 +262,18 @@ export class PgSemanticCacheStore implements SemanticCacheStore {
       [cacheId, teamId, scopeHash, String(responseJson.model ?? 'auto'), JSON.stringify(responseJson), vecLiteral, ttlSeconds],
     );
   }
+
+  async pruneExpired(): Promise<number> {
+    const res = await this.pool.query('DELETE FROM semantic_cache WHERE expires_at <= NOW()');
+    return res.rowCount ?? 0;
+  }
 }
 
 export class SemanticCacheService {
   public hits = 0;
   public misses = 0;
   public errors = 0;
+  public readonly embeddingModel: string;
 
   private readonly store: SemanticCacheStore;
   private readonly embedder: Embedder;
@@ -209,12 +284,14 @@ export class SemanticCacheService {
   constructor(opts: {
     store: SemanticCacheStore;
     embedder: Embedder;
+    embeddingModel?: string;
     embeddingDim?: number;
     similarityThreshold?: number;
     ttlSeconds?: number;
   }) {
     this.store = opts.store;
     this.embedder = opts.embedder;
+    this.embeddingModel = opts.embeddingModel ?? (opts.embedder instanceof HttpEmbedder ? opts.embedder.model : 'default');
     this.embeddingDim = opts.embeddingDim ?? 384;
     this.similarityThreshold = opts.similarityThreshold ?? 0.92;
     this.ttlSeconds = opts.ttlSeconds ?? 300;
@@ -225,26 +302,42 @@ export class SemanticCacheService {
     return total === 0 ? 0 : this.hits / total;
   }
 
-  async get(
+  async pruneExpired(): Promise<number> {
+    if (typeof this.store.pruneExpired !== 'function') return 0;
+    try {
+      return await this.store.pruneExpired();
+    } catch {
+      return 0;
+    }
+  }
+
+  async getWithEmbedding(
     teamId: string,
     scopeHash: string,
     redactedText: string,
-  ): Promise<Record<string, unknown> | null> {
+  ): Promise<{ hit: Record<string, unknown> | null; embedding?: number[] }> {
     try {
       const vec = await this.embedder.embed(redactedText);
       assertValidEmbedding(vec, this.embeddingDim);
       const hit = await this.store.lookup(teamId, scopeHash, vec, this.similarityThreshold);
       if (hit) {
         this.hits += 1;
-        return hit;
+        return { hit, embedding: vec };
       }
       this.misses += 1;
-      return null;
+      return { hit: null, embedding: vec };
     } catch {
-      // Fail-open: cache outage never breaks live LLM traffic.
       this.errors += 1;
-      return null;
+      return { hit: null };
     }
+  }
+
+  async get(
+    teamId: string,
+    scopeHash: string,
+    redactedText: string,
+  ): Promise<Record<string, unknown> | null> {
+    return (await this.getWithEmbedding(teamId, scopeHash, redactedText)).hit;
   }
 
   async set(
@@ -252,9 +345,10 @@ export class SemanticCacheService {
     scopeHash: string,
     redactedText: string,
     responseJson: Record<string, unknown>,
+    precomputedEmbedding?: number[],
   ): Promise<void> {
     try {
-      const vec = await this.embedder.embed(redactedText);
+      const vec = precomputedEmbedding ?? (await this.embedder.embed(redactedText));
       assertValidEmbedding(vec, this.embeddingDim);
       await this.store.save(teamId, scopeHash, redactedText, responseJson, vec, this.ttlSeconds);
     } catch {

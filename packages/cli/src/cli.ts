@@ -296,7 +296,15 @@ function runSelfMcp(): void {
         return;
       }
       if (name === 'kavrail_verify_mcp_pin') {
-        const text = JSON.stringify(pinRegistry.verifyOrPin(String(args.server_id ?? 'default'), (args.tools ?? []) as never[]));
+        if (!Array.isArray(args.tools)) {
+          process.stdout.write(JSON.stringify({
+            jsonrpc: '2.0',
+            id: req.id,
+            result: { isError: true, content: [{ type: 'text', text: 'tools must be an array' }] },
+          }) + '\n');
+          return;
+        }
+        const text = JSON.stringify(pinRegistry.verifyOrPin(String(args.server_id ?? 'default'), args.tools as never[]));
         process.stdout.write(JSON.stringify({
           jsonrpc: '2.0',
           id: req.id,

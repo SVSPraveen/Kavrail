@@ -222,7 +222,7 @@ const VERHOEFF_P: readonly (readonly number[])[] = [
   [7, 0, 4, 6, 9, 1, 3, 2, 5, 8],
 ];
 
-const ZERO_WIDTH_RE = /[\u200B-\u200D\u2060\uFEFF]/g;
+const ZERO_WIDTH_RE = /[\u00AD\u034F\u180E\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF]|\p{Cf}/gu;
 const MAX_WALK_DEPTH = 12;
 
 export function normalizeText(input: string): string {
@@ -285,6 +285,10 @@ const PAN_RE = /\b[A-Z]{5}[0-9]{4}[A-Z]\b/g;
 const IN_PHONE_RE = /(?<!\d)(?:\+91[\s.-]?|91[\s.-]?|0)?[6-9]\d{4}[\s.-]?\d{5}(?!\d)/g;
 const E164_PHONE_RE = /(?<!\d)\+[1-9]\d{7,14}(?!\d)/g;
 
+const URL_ENCODED_RUN_RE = /(?:[^\s"'<>]*%[0-9A-Fa-f]{2}){2,}[^\s"'<>]*/g;
+const JSON_ESCAPE_RE = /\\u[0-9A-Fa-f]{4}|\\x[0-9A-Fa-f]{2}|\\\//g;
+const BASE64_TOKEN_RE = /(?<![A-Za-z0-9+/_-])[A-Za-z0-9+/]{16,}={0,2}(?![A-Za-z0-9+/=_-])/g;
+
 export const SECRET_PII_BOUNDARY_PATTERNS: readonly RegExp[] = [
   ...SECRET_PATTERNS,
   EMAIL_RE,
@@ -293,11 +297,10 @@ export const SECRET_PII_BOUNDARY_PATTERNS: readonly RegExp[] = [
   PAN_RE,
   IN_PHONE_RE,
   E164_PHONE_RE,
+  URL_ENCODED_RUN_RE,
+  JSON_ESCAPE_RE,
+  BASE64_TOKEN_RE,
 ];
-
-const URL_ENCODED_RUN_RE = /(?:[^\s"'<>]*%[0-9A-Fa-f]{2}){2,}[^\s"'<>]*/g;
-const JSON_ESCAPE_RE = /\\u[0-9A-Fa-f]{4}|\\x[0-9A-Fa-f]{2}|\\\//;
-const BASE64_TOKEN_RE = /(?<![A-Za-z0-9+/_-])[A-Za-z0-9+/]{16,}={0,2}(?![A-Za-z0-9+/=_-])/g;
 
 function decodeJsonEscapes(raw: string): string {
   return raw
@@ -451,10 +454,12 @@ export class ReversibleVault {
     }
 
     // 2. Obfuscated JSON-escape sequences (e.g. \u006evapi-... or postgres:\/\/...).
+    JSON_ESCAPE_RE.lastIndex = 0;
     if (JSON_ESCAPE_RE.test(out)) {
       const decodedWhole = decodeJsonEscapes(out);
       if (decodedWhole !== out && countDirectMatches(decodedWhole) > 0) {
         out = out.replace(/[^\s"'<>]+/g, (segment) => {
+          JSON_ESCAPE_RE.lastIndex = 0;
           if (!JSON_ESCAPE_RE.test(segment)) return segment;
           const d = decodeJsonEscapes(segment);
           if (countDirectMatches(d) > 0) {

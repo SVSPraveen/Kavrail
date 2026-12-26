@@ -29,8 +29,10 @@ const VERHOEFF_P = [
   [7, 0, 4, 6, 9, 1, 3, 2, 5, 8],
 ];
 
-const ZERO_WIDTH_RE = /[\u200B-\u200D\u2060\uFEFF]/g;
+// Strip zero-width, soft-hyphen, bidi controls, combining joiner, and Unicode Tags (U+E0000-U+E007F).
+const ZERO_WIDTH_RE = /[\u00AD\u034F\u180E\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF]|\p{Cf}/gu;
 const MAX_WALK_DEPTH = 12;
+const MAX_STREAM_BUFFER_CHARS = 8192;
 
 export function normalizeText(input: string): string {
   return input.normalize('NFKC').replace(ZERO_WIDTH_RE, '');
@@ -256,7 +258,15 @@ export class StreamOverlapRedactor {
       }
     }
 
-    if (cut <= 0) return '';
+    if (cut <= 0) {
+      if (this.buffer.length > MAX_STREAM_BUFFER_CHARS) {
+        // Fail closed on pathological unbroken token streams instead of growing unboundedly.
+        this.buffer = '';
+        this.redactedCount += 1;
+        return '[REDACTED_OVERSIZED_TOKEN]';
+      }
+      return '';
+    }
     const head = this.buffer.slice(0, cut);
     this.buffer = this.buffer.slice(cut);
     const r = redactPiiText(head);
@@ -274,12 +284,15 @@ export class StreamOverlapRedactor {
 }
 
 export function checkBlockedTopics(
-  messages: Array<{ role: string; content?: string | null; tool_calls?: unknown[] }>,
+  messages: Array<{ role: string; name?: string; content?: string | null; tool_calls?: unknown[] }>,
   blockedTopics: string[],
 ): string | null {
   if (!blockedTopics.length) return null;
   const haystacks: string[] = [];
   for (const m of messages) {
+    if (typeof m.name === 'string' && m.name.length > 0) {
+      haystacks.push(normalizeText(m.name).toLowerCase());
+    }
     if (typeof m.content === 'string') {
       haystacks.push(normalizeText(m.content).toLowerCase());
     }

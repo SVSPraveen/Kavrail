@@ -8,6 +8,8 @@ CREATE TABLE IF NOT EXISTS teams (
     name TEXT NOT NULL,
     budget_micro_inr BIGINT NOT NULL DEFAULT 0,
     spent_micro_inr BIGINT NOT NULL DEFAULT 0,
+    token_budget BIGINT CHECK (token_budget IS NULL OR token_budget >= 0),
+    tokens_used BIGINT NOT NULL DEFAULT 0 CHECK (tokens_used >= 0),
     rpm BIGINT NOT NULL DEFAULT 0,
     blocked_topics TEXT[] NOT NULL DEFAULT '{}',
     route_policy TEXT NOT NULL DEFAULT 'cheapest' CHECK (route_policy IN ('cheapest', 'fastest', 'best_quality')),
@@ -35,6 +37,7 @@ CREATE TABLE IF NOT EXISTS spend_ledger (
     request_id TEXT PRIMARY KEY,
     team_id TEXT NOT NULL REFERENCES teams(team_id),
     cost_micro_inr BIGINT NOT NULL,
+    tokens_used BIGINT NOT NULL DEFAULT 0,
     is_shadow BOOLEAN NOT NULL DEFAULT FALSE,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
@@ -194,3 +197,8 @@ INSERT INTO orders (
 ON CONFLICT (order_id) DO NOTHING;
 
 UPDATE orders SET refund_ref = 'RFD-EXISTING' WHERE order_id = 'ORD-1004' AND refund_ref IS NULL;
+
+-- Idempotent upgrade columns for existing Postgres volumes (zero DROP TABLE).
+ALTER TABLE teams ADD COLUMN IF NOT EXISTS token_budget BIGINT CHECK (token_budget IS NULL OR token_budget >= 0);
+ALTER TABLE teams ADD COLUMN IF NOT EXISTS tokens_used BIGINT NOT NULL DEFAULT 0 CHECK (tokens_used >= 0);
+ALTER TABLE spend_ledger ADD COLUMN IF NOT EXISTS tokens_used BIGINT NOT NULL DEFAULT 0;

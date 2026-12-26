@@ -99,3 +99,53 @@ describe('createPgPromptResolver', () => {
     });
   });
 });
+
+describe('PgKeyStore security & token_budget mapping', () => {
+  it('bounds cache size under random kid flood and skips DB for malformed kids', async () => {
+    let queries = 0;
+    const fakePool = {
+      async query() {
+        queries += 1;
+        return { rows: [] };
+      },
+    };
+    const store = new PgKeyStore(fakePool as never, 15_000, Date.now);
+    expect(await store.findByKid('bad kid with spaces!')).toBeNull();
+    expect(queries).toBe(0);
+
+    for (let i = 0; i < 4500; i++) {
+      await store.findByKid(`kid${i}`);
+    }
+    const cacheSize = (store as unknown as { cache: Map<string, unknown> }).cache.size;
+    expect(cacheSize).toBeLessThanOrEqual(4096);
+  });
+
+  it('preserves token_budget null (unlimited) vs 0 (blocked)', async () => {
+    const fakePool = {
+      async query(_sql: string, params: string[]) {
+        return {
+          rows: [{
+            kid: params[0],
+            key_hmac: 'abc',
+            team_id: 'team-1',
+            revoked_at: null,
+            is_active: true,
+            key_rpm_limit: null,
+            team_rpm: 10,
+            budget_micro_inr: '0',
+            token_budget: params[0] === 'kzero' ? '0' : null,
+            route_policy: 'cheapest' as const,
+            blocked_topics: [],
+            pii_mode: 'redact' as const,
+            shadow_enabled: false,
+            shadow_provider: null,
+            shadow_sample_rate: 0,
+          }],
+        };
+      },
+    };
+    const store = new PgKeyStore(fakePool as never);
+    expect((await store.findByKid('kzero'))?.tokenBudget).toBe(0);
+    expect((await store.findByKid('knull'))?.tokenBudget).toBeNull();
+  });
+});

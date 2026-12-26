@@ -22,7 +22,7 @@ import {
   createAuthError,
   type StoredApiKey,
 } from './auth.js';
-import { Ledger, estimateWorstCaseMicro } from './ledger.js';
+import { Ledger, estimateWorstCaseMicro, estimateWorstCaseTokens } from './ledger.js';
 import { TracePublisher } from './trace-publisher.js';
 import {
   checkBlockedTopics,
@@ -201,7 +201,7 @@ export function buildGatewayApp(options: GatewayOptions): FastifyInstance {
     request.log.info(
       {
         method: request.method,
-        url: request.url,
+        url: request.url.split('?')[0] ?? request.url,
         statusCode,
         ...(meta?.provider ? { provider: meta.provider } : {}),
         ...(meta?.model ? { model: meta.model } : {}),
@@ -233,7 +233,13 @@ export function buildGatewayApp(options: GatewayOptions): FastifyInstance {
       `kavrail_requests_total ${prom.requests}`,
       '# HELP kavrail_cache_hits_total Semantic cache hits served.',
       '# TYPE kavrail_cache_hits_total counter',
-      `kavrail_cache_hits_total ${prom.cacheHits}`,
+      `kavrail_cache_hits_total ${options.semanticCache?.hits ?? prom.cacheHits}`,
+      '# HELP kavrail_cache_misses_total Semantic cache misses.',
+      '# TYPE kavrail_cache_misses_total counter',
+      `kavrail_cache_misses_total ${options.semanticCache?.misses ?? 0}`,
+      '# HELP kavrail_cache_errors_total Semantic cache errors (fail-open).',
+      '# TYPE kavrail_cache_errors_total counter',
+      `kavrail_cache_errors_total ${options.semanticCache?.errors ?? 0}`,
       '# HELP kavrail_pii_redacted_total Redacted PII/secret spans across requests.',
       '# TYPE kavrail_pii_redacted_total counter',
       `kavrail_pii_redacted_total ${prom.piiRedacted}`,
@@ -477,12 +483,16 @@ export function buildGatewayApp(options: GatewayOptions): FastifyInstance {
             : null,
           temperatureBucket: typeof body.temperature === 'number' ? body.temperature.toFixed(1) : 'default',
           piiMode: piiEnabled ? 'redact' : 'off',
+          embeddingModel: options.semanticCache?.embeddingModel ?? 'default',
         })
       : '';
     const redactedPromptText = JSON.stringify(safeMessages);
+    let cachedEmbedding: number[] | undefined;
 
     if (cacheable && options.semanticCache) {
-      const hit = await options.semanticCache.get(stored.teamId, scopeHash, redactedPromptText);
+      const lookupRes = await options.semanticCache.getWithEmbedding(stored.teamId, scopeHash, redactedPromptText);
+      cachedEmbedding = lookupRes.embedding;
+      const hit = lookupRes.hit;
       if (hit) {
         const hitProvider = 'semantic-cache';
         const hitModel = String(hit.model ?? body.model);
@@ -648,14 +658,27 @@ export function buildGatewayApp(options: GatewayOptions): FastifyInstance {
             ) * multiplier;
           if (cost > worstCaseMicro) worstCaseMicro = cost;
         }
-        const reserve = await options.ledger.reserve({
-          requestId,
-          kid: parsedKey.kid,
-          teamId: stored.teamId,
-          worstCaseMicro,
-          rpmLimit: stored.rpmLimit,
-          budgetMicroInr: stored.budgetMicroInr,
-        });
+        const multiplier = schemaFormat ? 2n : 1n; // account for up to 1 repair retry
+        const worstCaseTokens =
+          estimateWorstCaseTokens(safeMessages, body.max_tokens) * multiplier +
+          (schemaFormat ? 128n : 0n);
+        let reserve: Awaited<ReturnType<Ledger['reserve']>>;
+        try {
+          reserve = await options.ledger.reserve({
+            requestId,
+            kid: parsedKey.kid,
+            teamId: stored.teamId,
+            worstCaseMicro,
+            worstCaseTokens,
+            rpmLimit: stored.rpmLimit,
+            budgetMicroInr: stored.budgetMicroInr,
+            tokenBudget: stored.tokenBudget,
+          });
+        } catch (err) {
+          options.breaker.releaseProbe(provider);
+          cleanupClientClosed();
+          throw err;
+        }
         if (!reserve.ok) {
           options.breaker.releaseProbe(provider);
           cleanupClientClosed();
@@ -675,7 +698,11 @@ export function buildGatewayApp(options: GatewayOptions): FastifyInstance {
             .header('Retry-After', String(reserve.retryAfterSec))
             .send(
               openAIError(
-                reserve.reason === 'budget_exceeded' ? 'team budget exceeded' : 'rate limit exceeded',
+                reserve.reason === 'token_budget_exceeded'
+                  ? 'team token budget exceeded'
+                  : reserve.reason === 'budget_exceeded'
+                    ? 'team budget exceeded'
+                    : 'rate limit exceeded',
                 'rate_limit_exceeded',
                 reserve.reason,
               ),
@@ -746,6 +773,7 @@ export function buildGatewayApp(options: GatewayOptions): FastifyInstance {
               if (options.ledger && reservedLease) {
                 await options.ledger.settle(requestId, 0n, reservedLease.teamId, false);
               }
+              options.breaker.releaseProbe(provider);
               publishTraceEvent({
                 status_code: 400,
                 provider,
@@ -764,7 +792,9 @@ export function buildGatewayApp(options: GatewayOptions): FastifyInstance {
             if ((res.statusCode === 429 || res.statusCode >= 500) && attempt < MAX_RETRIES_PER_PROVIDER) {
               continue;
             }
-            if (res.statusCode !== 400 && res.statusCode !== 401) {
+            if (res.statusCode === 400 || res.statusCode === 401) {
+              options.breaker.releaseProbe(provider);
+            } else {
               options.breaker.recordFailure(provider);
             }
             pushFallbackEntry(fallbackChain, { provider, reason: `http_${res.statusCode}` });
@@ -850,10 +880,16 @@ export function buildGatewayApp(options: GatewayOptions): FastifyInstance {
               candidate.outputMicroInrPer1m ?? 0,
             );
             if (options.ledger && reservedLease) {
-              await options.ledger.settle(requestId, actualMicro, reservedLease.teamId, false);
+              await options.ledger.settle(
+                requestId,
+                actualMicro,
+                reservedLease.teamId,
+                false,
+                BigInt(totalPromptTokens + totalCompletionTokens),
+              );
             }
             if (cacheable && options.semanticCache) {
-              void options.semanticCache.set(stored.teamId, scopeHash, redactedPromptText, json);
+              void options.semanticCache.set(stored.teamId, scopeHash, redactedPromptText, json, cachedEmbedding);
             }
             publishTraceEvent({
               status_code: 200,
@@ -939,8 +975,8 @@ export function buildGatewayApp(options: GatewayOptions): FastifyInstance {
             options.breaker.recordFailure(provider);
           } else {
             options.breaker.recordSuccess(provider);
+            maybeDispatchShadow();
           }
-          maybeDispatchShadow();
           return;
         } catch (err) {
           reply.raw.removeListener('close', onClientClose);
@@ -1314,7 +1350,13 @@ async function handleUpstreamStream(args: {
       args.outputMicroInrPer1m,
     );
     if (args.ledger) {
-      await args.ledger.settle(args.requestId, actualMicro, args.teamId, false);
+      await args.ledger.settle(
+        args.requestId,
+        actualMicro,
+        args.teamId,
+        false,
+        BigInt(promptTokens + completionTokens),
+      );
     }
     args.tracePublisher?.publish({
       event_id: crypto.randomUUID(),
@@ -1376,9 +1418,6 @@ async function handleUpstreamStream(args: {
     }
     if (args.piiEnabled) {
       flushAllOverlaps();
-    }
-    if (!doneSent && !reply.raw.writableEnded) {
-      reply.raw.write('data: [DONE]\n\n');
     }
     if (!reply.raw.writableEnded) {
       try {

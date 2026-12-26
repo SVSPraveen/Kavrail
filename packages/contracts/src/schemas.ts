@@ -133,6 +133,7 @@ export type EvalJobEvent = z.infer<typeof EvalJobEventSchema>;
 export const EvalTeamRequestSchema = z.object({
   rpm: z.number().int().positive().optional(),
   budget_inr: z.number().nonnegative().optional(),
+  token_budget: z.number().int().nonnegative().nullable().optional(),
   blocked_topics: z.array(z.string()).optional(),
 });
 export type EvalTeamRequest = z.infer<typeof EvalTeamRequestSchema>;

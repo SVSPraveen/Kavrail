@@ -16,8 +16,10 @@ export interface StoredApiKey {
   routePolicy?: 'cheapest' | 'fastest' | 'best_quality';
   /** Max requests per 60s window (0 or omitted = unlimited). */
   rpmLimit?: number;
-  /** Team budget cap in micro_inr (0 or omitted = unlimited). */
+  /** Team budget cap in micro_inr (0 = strictly blocked, undefined = unlimited). */
   budgetMicroInr?: number;
+  /** Team token budget cap (0 = strictly blocked, null/undefined = unlimited). */
+  tokenBudget?: number | null;
   blockedTopics?: string[];
   piiMode?: 'redact' | 'off';
   shadowEnabled?: boolean;

@@ -113,16 +113,19 @@ class PgOrderRepository:
                 )
                 return [self._row_to_record(r) for r in cur.fetchall()]
 
-    def issue_refund(self, order_id: str) -> str:
+    def issue_refund(self, order_id: str) -> str | None:
         candidate = f"RFD-{uuid.uuid4().hex[:8].upper()}"
         with self._psycopg.connect(self._database_url) as conn:
             with conn.cursor() as cur:
                 cur.execute(
                     """UPDATE orders
                        SET status = 'refunded', refunded_at = NOW(), refund_ref = %s
-                       WHERE order_id = %s AND refund_ref IS NULL
+                       WHERE order_id = %s
+                         AND refund_ref IS NULL
+                         AND status = 'delivered'
+                         AND amount_micro_inr <= %s
                        RETURNING refund_ref""",
-                    (candidate, order_id.upper()),
+                    (candidate, order_id.upper(), HIGH_VALUE_THRESHOLD_MICRO_INR),
                 )
                 updated = cur.fetchone()
                 if updated:
@@ -131,4 +134,4 @@ class PgOrderRepository:
                 cur.execute("SELECT refund_ref FROM orders WHERE order_id = %s LIMIT 1", (order_id.upper(),))
                 existing = cur.fetchone()
                 conn.commit()
-                return str(existing[0]) if existing and existing[0] else candidate
+                return str(existing[0]) if existing and existing[0] else None

@@ -43,8 +43,8 @@ function timingSafeEquals(a: string, b: string): boolean {
 
 export function buildControlPlaneApp(options: ControlPlaneOptions): FastifyInstance {
   const env = options.nodeEnv ?? process.env.NODE_ENV ?? 'development';
-  const mapTeam = (r: { rpm: unknown; config_version: unknown }) => r;
-  void mapTeam;
+  const MAX_SSE_CLIENTS = 64;
+  let activeSseClients = 0;
   // Security P0 guards: refuse accidental open eval hooks or unauthenticated admin API in production.
   if (env === 'production' && options.enableEvalHooks && !options.allowProdEvalHooks) {
     throw new Error('Refusing startup: ENABLE_EVAL_HOOKS=true in production requires ALLOW_PROD_EVAL_HOOKS=true');
@@ -166,6 +166,7 @@ export function buildControlPlaneApp(options: ControlPlaneOptions): FastifyInsta
         name: `eval-${Date.now()}`,
         rpm: parsed.data.rpm ?? 120,
         budget_inr: parsed.data.budget_inr ?? 1000,
+        token_budget: parsed.data.token_budget,
         blocked_topics: parsed.data.blocked_topics ?? [],
         route_policy: 'cheapest',
       });
@@ -182,16 +183,18 @@ export function buildControlPlaneApp(options: ControlPlaneOptions): FastifyInsta
   // Teams & Keys
   const CreateTeamBody = z.object({
     name: z.string().min(1).max(120),
-    budget_inr: z.number().nonnegative().optional(),
+    budget_inr: z.number().nonnegative().max(1_000_000_000).optional(),
+    token_budget: z.number().int().nonnegative().nullable().optional(),
     rpm: z.number().int().positive().optional(),
-    blocked_topics: z.array(z.string()).optional(),
+    blocked_topics: z.array(z.string().max(120)).max(50).optional(),
     route_policy: z.enum(['cheapest', 'fastest', 'best_quality']).optional(),
   });
   const UpdateTeamBody = z.object({
     name: z.string().min(1).max(120).optional(),
-    budget_inr: z.number().nonnegative().optional(),
+    budget_inr: z.number().nonnegative().max(1_000_000_000).optional(),
+    token_budget: z.number().int().nonnegative().nullable().optional(),
     rpm: z.number().int().positive().optional(),
-    blocked_topics: z.array(z.string()).optional(),
+    blocked_topics: z.array(z.string().max(120)).max(50).optional(),
     route_policy: z.enum(['cheapest', 'fastest', 'best_quality']).optional(),
     shadow_enabled: z.boolean().optional(),
     shadow_provider: z.string().nullable().optional(),
@@ -373,17 +376,27 @@ export function buildControlPlaneApp(options: ControlPlaneOptions): FastifyInsta
   });
   app.get('/api/metrics', async (req) => {
     const q = req.query as { team_id?: string };
+    if (options.store.getAggregatedMetrics) {
+      return options.store.getAggregatedMetrics(q.team_id);
+    }
     const traces = await options.store.listTraces({ team_id: q.team_id, limit: 200 });
     return computeMetrics(traces);
   });
   app.get('/api/shadow/report', async (req) => {
     const q = req.query as { team_id?: string };
+    if (options.store.getAggregatedShadowReport) {
+      return options.store.getAggregatedShadowReport(q.team_id);
+    }
     const traces = await options.store.listTraces({ team_id: q.team_id, limit: 200 });
     return computeShadowReport(traces);
   });
 
-  // Live SSE switchboard telemetry stream (zero polling, Caddy flush_interval -1).
+  // Live SSE switchboard telemetry stream (zero polling, Caddy flush_interval -1, bounded connections).
   app.get('/api/stream', async (req, reply) => {
+    if (activeSseClients >= MAX_SSE_CLIENTS) {
+      return reply.status(429).send({ error: 'too many concurrent telemetry streams' });
+    }
+    activeSseClients += 1;
     reply.hijack();
     reply.raw.writeHead(200, {
       'Content-Type': 'text/event-stream; charset=utf-8',
@@ -413,6 +426,7 @@ export function buildControlPlaneApp(options: ControlPlaneOptions): FastifyInsta
     const cleanup = () => {
       if (closed) return;
       closed = true;
+      activeSseClients = Math.max(0, activeSseClients - 1);
       clearInterval(ping);
       if (unsubscribe) void unsubscribe().catch(() => {});
       if (!reply.raw.writableEnded) {
@@ -435,13 +449,17 @@ export function buildControlPlaneApp(options: ControlPlaneOptions): FastifyInsta
           : 'nvidia';
       const gwBase = (options.gatewayUrl ?? process.env.KAVRAIL_GATEWAY_URL ?? 'http://caddy:8000').replace(/\/$/, '');
 
-      const team = await options.store.createTeam({
-        name: `switchboard-demo-${Date.now()}`,
-        rpm: 120,
-        budget_inr: 500,
-        blocked_topics: ['weapons'],
-        route_policy: 'cheapest',
-      });
+      // Reuse one dedicated demo team so repeated switchboard clicks never crowd out real teams.
+      const existingTeams = await options.store.listTeams();
+      const team =
+        existingTeams.find((t) => t.name === 'kavrail-demo-switchboard') ??
+        (await options.store.createTeam({
+          name: 'kavrail-demo-switchboard',
+          rpm: 240,
+          budget_inr: 500,
+          blocked_topics: ['weapons'],
+          route_policy: 'cheapest',
+        }));
       const { api_key } = await options.store.createApiKey({
         team_id: team.team_id,
         pepper: options.apiKeyPepper,

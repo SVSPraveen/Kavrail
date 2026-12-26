@@ -102,6 +102,38 @@ class RefundAgentTests(unittest.IsolatedAsyncioTestCase):
             pydantic_fields = set(RefundDecisionModel.model_fields.keys())
             self.assertTrue(required.issubset(pydantic_fields), f"Missing fields: {required - pydantic_fields}")
 
+    async def test_status_check_does_not_refund_order(self) -> None:
+        repo = InMemoryOrderRepository.with_seed()
+        gw = FakeGateway(["status_check"])
+        sup = build_refund_supervisor(repo, gw)
+        res = await sup("What is the status of ORD-1001?")
+        self.assertIsNone(res.get("refund_ref"))
+        self.assertEqual(repo.get_order("ORD-1001").status, "delivered")
+
+    async def test_seven_days_23_hours_order_rejected_as_expired(self) -> None:
+        from datetime import timedelta
+        repo = InMemoryOrderRepository.with_seed()
+        order = repo.get_order("ORD-1001")
+        out = run_order_policy_subgraph(
+            {"order_id": "ORD-1001"},
+            repo,
+            now=order.delivered_at + timedelta(days=7, hours=23),
+        )
+        self.assertEqual(out["policy_verdict"], "rejected")
+
+    async def test_gateway_503_fails_closed_without_issuing_refund(self) -> None:
+        import httpx
+        class DownGateway:
+            async def chat_completion(self, messages, **kwargs):
+                req = httpx.Request("POST", "http://gateway/v1/chat/completions")
+                raise httpx.HTTPStatusError("down", request=req, response=httpx.Response(503, request=req))
+        repo = InMemoryOrderRepository.with_seed()
+        sup = build_refund_supervisor(repo, DownGateway())
+        res = await sup("Please refund my order ORD-1001")
+        self.assertIsNone(res.get("refund_ref"))
+        self.assertIn(res["policy_verdict"], ("blocked", "escalated"))
+        self.assertEqual(repo.get_order("ORD-1001").status, "delivered")
+
 
 if __name__ == "__main__":
     unittest.main()

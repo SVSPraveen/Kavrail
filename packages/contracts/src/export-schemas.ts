@@ -1,6 +1,6 @@
 import { writeFileSync, mkdirSync } from 'fs';
 import { dirname, join, resolve } from 'path';
-import { fileURLToPath } from 'url';
+import { fileURLToPath, pathToFileURL } from 'url';
 
 // Resolve the package root whether this module is loaded from src/ (vitest)
 // or dist/ (compiled `node dist/export-schemas.js`).
@@ -102,4 +102,8 @@ export function exportSchemas(): void {
     join(SCHEMAS_DIR, 'trace-event.schema.json'),
     JSON.stringify(traceEventJsonSchema, null, 2),
   );
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  exportSchemas();
 }

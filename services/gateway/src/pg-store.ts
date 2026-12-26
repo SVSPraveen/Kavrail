@@ -10,6 +10,7 @@ interface JoinedKeyRow {
   key_rpm_limit: number | null;
   team_rpm: number | string | null;
   budget_micro_inr: string | number | null;
+  token_budget: string | number | null;
   route_policy: 'cheapest' | 'fastest' | 'best_quality';
   blocked_topics: string[] | null;
   pii_mode: 'redact' | 'off' | null;
@@ -23,8 +24,21 @@ interface CacheEntry {
   expiresAt: number;
 }
 
+const MAX_CACHE_ENTRIES = 4096;
+const KID_FORMAT_RE = /^[A-Za-z0-9_-]{1,64}$/;
+
+function setBounded<K, V>(map: Map<K, V>, key: K, value: V, maxEntries = MAX_CACHE_ENTRIES): void {
+  if (map.has(key)) map.delete(key);
+  map.set(key, value);
+  while (map.size > maxEntries) {
+    const oldest = map.keys().next().value;
+    if (oldest === undefined) break;
+    map.delete(oldest);
+  }
+}
+
 /**
- * Postgres-backed KeyStore joining api_keys + teams with a short TTL cache
+ * Postgres-backed KeyStore joining api_keys + teams with a bounded TTL cache
  * invalidated immediately by Redis pub/sub (`kavrail:config:invalidate`).
  */
 export class PgKeyStore implements KeyStore {
@@ -49,6 +63,7 @@ export class PgKeyStore implements KeyStore {
   }
 
   async findByKid(kid: string): Promise<StoredApiKey | null> {
+    if (!KID_FORMAT_RE.test(kid)) return null;
     const now = this.nowMs();
     const cached = this.cache.get(kid);
     if (cached && cached.expiresAt > now) {
@@ -61,6 +76,7 @@ export class PgKeyStore implements KeyStore {
          k.rpm_limit AS key_rpm_limit,
          t.rpm AS team_rpm,
          t.budget_micro_inr::text AS budget_micro_inr,
+         t.token_budget::text AS token_budget,
          t.route_policy,
          t.blocked_topics,
          t.pii_mode,
@@ -75,7 +91,7 @@ export class PgKeyStore implements KeyStore {
     );
     const row = res.rows[0];
     if (!row || !row.is_active || row.revoked_at !== null) {
-      this.cache.set(kid, { key: null, expiresAt: now + this.ttlMs });
+      setBounded(this.cache, kid, { key: null, expiresAt: now + this.ttlMs });
       return null;
     }
 
@@ -90,6 +106,12 @@ export class PgKeyStore implements KeyStore {
             ? teamRpm
             : undefined;
     const budget = row.budget_micro_inr !== null ? Number(row.budget_micro_inr) : undefined;
+    const tokenBudgetRaw =
+      row.token_budget !== null && row.token_budget !== undefined ? Number(row.token_budget) : null;
+    const tokenBudget =
+      tokenBudgetRaw !== null && Number.isSafeInteger(tokenBudgetRaw) && tokenBudgetRaw >= 0
+        ? tokenBudgetRaw
+        : null;
     const stored: StoredApiKey = {
       kid: row.kid,
       keyHmac: row.key_hmac,
@@ -97,14 +119,15 @@ export class PgKeyStore implements KeyStore {
       revokedAt: null,
       routePolicy: row.route_policy,
       rpmLimit,
-      budgetMicroInr: budget !== undefined && Number.isFinite(budget) && budget >= 0 ? budget : undefined,
+      budgetMicroInr: budget !== undefined && Number.isSafeInteger(budget) && budget >= 0 ? budget : undefined,
+      tokenBudget,
       blockedTopics: Array.isArray(row.blocked_topics) ? row.blocked_topics : [],
       piiMode: row.pii_mode === 'off' ? 'off' : 'redact',
       shadowEnabled: Boolean(row.shadow_enabled),
       shadowProvider: row.shadow_provider ?? undefined,
       shadowSampleRate: row.shadow_sample_rate !== null ? Number(row.shadow_sample_rate) : 0,
     };
-    this.cache.set(kid, { key: stored, expiresAt: now + this.ttlMs });
+    setBounded(this.cache, kid, { key: stored, expiresAt: now + this.ttlMs });
     return { ...stored };
   }
 }
@@ -158,7 +181,7 @@ export function createPgPromptResolver(
         [teamId, promptRef],
       );
       row = res.rows[0] ?? null;
-      cache.set(cacheKey, { value: row, expiresAt: now + ttlMs });
+      setBounded(cache, cacheKey, { value: row, expiresAt: now + ttlMs });
     }
     if (!row) return null;
     const rendered = row.template.replace(/\{\{\s*([A-Za-z_][A-Za-z0-9_]*)\s*\}\}/g, (_m, k: string) =>

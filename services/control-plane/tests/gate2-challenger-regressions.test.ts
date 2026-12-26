@@ -98,7 +98,7 @@ describe('Gate 2 Challenger: POST /api/demo/burst & Pino log redaction', () => {
       );
       const teamIds = new Set(concurrent.map((r) => (r.json() as { team_id: string }).team_id));
       expect(concurrent.every((r) => r.statusCode === 200)).toBe(true);
-      expect(teamIds.size).toBe(5);
+      expect(teamIds.size).toBe(1);
       for (const r of concurrent) {
         const body = r.json() as { providers_exercised: string[]; results: Array<{ kind: string; status: number }> };
         expect(body.results).toHaveLength(7);

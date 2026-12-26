@@ -1,5 +1,11 @@
 :8000
 
+header {
+    X-Content-Type-Options "nosniff"
+    X-Frame-Options "DENY"
+    Referrer-Policy "strict-origin-when-cross-origin"
+}
+
 request_body {
     max_size 2MB
 }

@@ -78,18 +78,23 @@ async def run_intake_subgraph(state: RefundAgentState, gateway: GatewayClient) -
         if "status" in raw:
             intent = "status_check"
     except httpx.HTTPStatusError as exc:
-        if exc.response.status_code in (401, 403, 429):
-            return {
-                "order_id": order_id,
-                "intent": "blocked",
-                "clarify_attempts": attempts,
-                "needs_clarification": False,
-                "policy_verdict": "blocked",
-                "policy_reason": f"Gateway denied intake request (HTTP {exc.response.status_code}).",
-            }
-        intent = "refund_request"
+        return {
+            "order_id": order_id,
+            "intent": "blocked",
+            "clarify_attempts": attempts,
+            "needs_clarification": False,
+            "policy_verdict": "blocked" if exc.response.status_code in (401, 403, 429) else "escalated",
+            "policy_reason": f"Gateway unavailable or denied intake request (HTTP {exc.response.status_code}).",
+        }
     except Exception:
-        intent = "refund_request"
+        return {
+            "order_id": order_id,
+            "intent": "blocked",
+            "clarify_attempts": attempts,
+            "needs_clarification": False,
+            "policy_verdict": "escalated",
+            "policy_reason": "Gateway unreachable during intake; escalated for human review.",
+        }
 
     if not order_id:
         attempts += 1
@@ -118,6 +123,11 @@ def run_order_policy_subgraph(
     """Subgraph 2: deterministic eligibility & >₹2,000 escalation policy check."""
     if state.get("policy_verdict") == "blocked":
         return {"policy_verdict": "blocked", "policy_reason": str(state.get("policy_reason") or "Blocked by gateway policy.")}
+    if state.get("policy_verdict") in ("blocked", "escalated"):
+        return {
+            "policy_verdict": str(state.get("policy_verdict")),
+            "policy_reason": str(state.get("policy_reason") or "Blocked or escalated by gateway policy."),
+        }
     if state.get("needs_clarification") or not state.get("order_id"):
         return {"policy_verdict": "clarify", "policy_reason": "Please share your order ID (e.g., ORD-1001)."}
 
@@ -127,6 +137,15 @@ def run_order_policy_subgraph(
             "policy_verdict": "not_found",
             "policy_reason": f"Order {state['order_id']} was not found.",
             "order_amount_micro_inr": 0,
+        }
+
+    # Never trigger refunds for read-only status inquiries.
+    if state.get("intent") == "status_check":
+        return {
+            "policy_verdict": "status",
+            "policy_reason": f"Order {order.order_id} is currently '{order.status}'" + (f" (refund ref: {order.refund_ref})." if order.refund_ref else "."),
+            "order_amount_micro_inr": 0,
+            "refund_ref": order.refund_ref,
         }
 
     current = now or datetime.now(timezone.utc)
@@ -144,7 +163,7 @@ def run_order_policy_subgraph(
             "order_amount_micro_inr": order.amount_micro_inr,
         }
     if order.status == "expired" or (
-        order.delivered_at is not None and (current - order.delivered_at).days > REFUND_WINDOW_DAYS
+        order.delivered_at is not None and (current - order.delivered_at).total_seconds() > REFUND_WINDOW_DAYS * 86400
     ):
         return {
             "policy_verdict": "rejected",
@@ -187,13 +206,21 @@ async def run_resolution_subgraph(
 
     repair_attempts = int(state.get("repair_attempts", 0))
     parsed_decision: dict[str, Any] | None = None
-    blocked_by_gateway = verdict == "blocked"
+    blocked_by_gateway = verdict in ("blocked", "escalated")
     messages: list[dict[str, Any]] = [
         {"role": "system", "content": "Emit ONLY valid JSON matching the RefundDecision schema."},
         {"role": "user", "content": json.dumps(fallback_decision.model_dump())},
     ]
 
-    # Bounded repair loop: max 1 retry (L-008). Skip LLM call if already blocked at intake.
+    # Bounded repair loop: max 1 retry (L-008). Skip LLM call if blocked, escalated, or read-only status.
+    if verdict == "status":
+        return {
+            "policy_verdict": "status",
+            "refund_ref": refund_ref,
+            "repair_attempts": repair_attempts,
+            "decision": fallback_decision.model_dump(),
+            "final_reply": str(fallback_decision.reason),
+        }
     while not blocked_by_gateway and repair_attempts <= 1:
         try:
             resp = await gateway.chat_completion(
@@ -228,22 +255,30 @@ async def run_resolution_subgraph(
                 break
             repair_attempts += 1
             if repair_attempts > 1:
+                blocked_by_gateway = True
+                verdict = "escalated"
+                eligible = False
+                amount = 0
                 break
             messages.append({"role": "user", "content": f"Repair invalid JSON ({exc}). Return valid RefundDecision JSON."})
         except Exception as exc:
             repair_attempts += 1
             if repair_attempts > 1:
+                blocked_by_gateway = True
+                verdict = "escalated"
+                eligible = False
+                amount = 0
                 break
             messages.append({"role": "user", "content": f"Repair invalid JSON ({exc}). Return valid RefundDecision JSON."})
 
-    # Fail closed: issue refund ONLY after gateway check succeeds (never on 401/403/429).
+    # Fail closed: issue refund ONLY after policy + gateway check both succeed cleanly.
     if eligible and not blocked_by_gateway and state.get("order_id"):
         refund_ref = repo.issue_refund(order_id)
 
     decision = parsed_decision or fallback_decision.model_dump()
     if eligible and not blocked_by_gateway:
         reply = f"Refund approved for {order_id} (ref: {refund_ref}, amount: ₹{amount / 1_000_000:.2f})."
-    elif blocked_by_gateway:
+    elif blocked_by_gateway and verdict != "escalated":
         verdict = "blocked"
         reply = str(decision["reason"])
     elif verdict == "escalated":

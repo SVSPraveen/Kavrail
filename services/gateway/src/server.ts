@@ -6,7 +6,7 @@ import { CircuitBreaker } from './circuit-breaker.js';
 import { InMemoryLedger, RedisLedger, type Ledger } from './ledger.js';
 import { createPgPromptResolver, PgKeyStore } from './pg-store.js';
 import { Router } from './router.js';
-import { HttpEmbedder, PgSemanticCacheStore, SemanticCacheService } from './semantic-cache.js';
+import { HttpEmbedder, PgSemanticCacheStore, resolveEmbeddingConfig, SemanticCacheService } from './semantic-cache.js';
 import { InMemoryTracePublisher, RedisTracePublisher, type TracePublisher } from './trace-publisher.js';
 
 const PORT = Number(process.env.PORT) || 8080;
@@ -14,10 +14,6 @@ const HOST = '0.0.0.0';
 const API_KEY_PEPPER = process.env.API_KEY_PEPPER || '';
 const DATABASE_URL = process.env.DATABASE_URL || '';
 const REDIS_URL = process.env.REDIS_URL || '';
-const EMBEDDING_PROVIDER_URL = process.env.EMBEDDING_PROVIDER_URL || '';
-const EMBEDDING_API_KEY = process.env.EMBEDDING_API_KEY || '';
-const EMBEDDING_MODEL = process.env.EMBEDDING_MODEL || '@cf/baai/bge-small-en-v1.5';
-const EMBEDDING_DIM = Number(process.env.EMBEDDING_DIM) || 384;
 const CACHE_SIMILARITY_THRESHOLD = Number(process.env.CACHE_SIMILARITY_THRESHOLD) || 0.92;
 const CACHE_TTL_SECONDS = Number(process.env.CACHE_TTL_SECONDS) || 300;
 const ENABLE_CHAOS_HEADER =
@@ -53,14 +49,17 @@ async function main(): Promise<void> {
     keyStore = pgKeyStore;
     promptResolver = createPgPromptResolver(pool);
 
-    if (EMBEDDING_PROVIDER_URL) {
+    const embCfg = resolveEmbeddingConfig(process.env);
+    if (embCfg) {
       semanticCache = new SemanticCacheService({
-        store: new PgSemanticCacheStore(pool, EMBEDDING_DIM),
-        embedder: new HttpEmbedder(EMBEDDING_PROVIDER_URL, EMBEDDING_API_KEY, EMBEDDING_MODEL, EMBEDDING_DIM),
-        embeddingDim: EMBEDDING_DIM,
+        store: new PgSemanticCacheStore(pool, embCfg.dim),
+        embedder: new HttpEmbedder(embCfg.url, embCfg.apiKey, embCfg.model, embCfg.dim, embCfg.timeoutMs),
+        embeddingModel: embCfg.model,
+        embeddingDim: embCfg.dim,
         similarityThreshold: CACHE_SIMILARITY_THRESHOLD,
         ttlSeconds: CACHE_TTL_SECONDS,
       });
+      console.log(`semantic cache enabled: host=${new URL(embCfg.url).host} model=${embCfg.model} dim=${embCfg.dim}`);
     }
 
     if (REDIS_URL) {
@@ -69,20 +68,32 @@ async function main(): Promise<void> {
       ledger = redisLedger;
       tracePublisher = new RedisTracePublisher(redis);
 
-      // Hydrate team spend from Postgres so Redis restarts never zero out enforced budgets.
-      try {
-        const spendRows = await pool.query<{ team_id: string; spent_micro_inr: string }>(
-          'SELECT team_id, spent_micro_inr::text FROM teams',
-        );
-        await Promise.all(
-          spendRows.rows.map((r) => redisLedger.hydrateSpend(r.team_id, r.spent_micro_inr)),
-        );
-      } catch (err) {
-        console.warn('spend hydration skipped:', err);
-      }
+      const hydrateFromPostgres = async (): Promise<void> => {
+        if (!pool) return;
+        try {
+          const spendRows = await pool.query<{ team_id: string; spent_micro_inr: string; tokens_used: string }>(
+            'SELECT team_id, spent_micro_inr::text, tokens_used::text FROM teams',
+          );
+          await Promise.all(
+            spendRows.rows.flatMap((r) => [
+              redisLedger.hydrateSpend(r.team_id, r.spent_micro_inr),
+              redisLedger.hydrateTokens(r.team_id, r.tokens_used),
+            ]),
+          );
+        } catch (err) {
+          console.warn('budget hydration skipped:', err);
+        }
+      };
+
+      // Hydrate spend + tokens on boot AND on Redis reconnect.
+      await hydrateFromPostgres();
+      redis.on('ready', () => {
+        void hydrateFromPostgres();
+      });
 
       sweepTimer = setInterval(() => {
         void redisLedger.sweepExpired().catch(() => {});
+        void semanticCache?.pruneExpired().catch(() => {});
       }, 60_000);
       sweepTimer.unref();
 

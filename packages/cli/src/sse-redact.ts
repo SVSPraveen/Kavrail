@@ -235,6 +235,7 @@ export class OpenAiSseRedactor {
 
     let shouldEmit = false;
     const nextChoices: unknown[] = [];
+    const flushedFrames: string[] = [];
     for (const rawChoice of choices) {
       const choice = rawChoice as Record<string, unknown>;
       const choiceIdx = typeof choice.index === 'number' ? choice.index : 0;
@@ -295,12 +296,8 @@ export class OpenAiSseRedactor {
 
       // Preserve role / finish_reason / non-empty delta fields.
       if (choice.finish_reason !== null && choice.finish_reason !== undefined) {
-        // Flush buffers for this choice BEFORE emitting the finish chunk.
-        const flushedFrames = this.flushChoice(choiceIdx);
-        if (flushedFrames.length > 0) {
-          nextChoices.push({ ...choice, delta: nextDelta });
-          return [...flushedFrames, formatSseEvent({ ...evt, data: JSON.stringify({ ...obj, choices: nextChoices }) })];
-        }
+        // Flush buffers for this choice BEFORE emitting the finish chunk (do NOT drop sibling choices).
+        flushedFrames.push(...this.flushChoice(choiceIdx));
         choiceHasContent = true;
       }
       if (delta.role !== undefined) choiceHasContent = true;
@@ -312,8 +309,11 @@ export class OpenAiSseRedactor {
     if (this.warnMode) {
       return [formatSseEvent(evt)];
     }
-    if (!shouldEmit) return [];
-    return [formatSseEvent({ ...evt, data: JSON.stringify({ ...obj, choices: nextChoices }) })];
+    if (!shouldEmit && flushedFrames.length === 0) return [];
+    return [
+      ...flushedFrames,
+      ...(shouldEmit ? [formatSseEvent({ ...evt, data: JSON.stringify({ ...obj, choices: nextChoices }) })] : []),
+    ];
   }
 
   private flushChoice(choiceIdx: number): string[] {
@@ -431,7 +431,8 @@ export class AnthropicSseRedactor {
     try {
       obj = JSON.parse(evt.data) as Record<string, unknown>;
     } catch {
-      return [formatSseEvent(evt)];
+      if (this.warnMode) return [formatSseEvent(evt)];
+      return [formatSseEvent({ ...evt, data: this.vault.scrub(evt.data).redacted })];
     }
 
     const type = typeof obj.type === 'string' ? obj.type : evt.event;

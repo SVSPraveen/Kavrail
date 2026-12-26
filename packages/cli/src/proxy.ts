@@ -86,12 +86,13 @@ export function validateUpstreamUrl(rawUrl: string): URL {
   if (parsed.username || parsed.password) {
     throw new Error('Upstream URL must not embed credentials');
   }
-  const hostname = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '');
+  const hostname = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '').replace(/\.+$/, '');
   if (
     BLOCKED_HOSTS.has(hostname) ||
     /^169\.254\./.test(hostname) ||
     /^::ffff:169\.254\./.test(hostname) ||
-    hostname === '::ffff:a9fe:a9fe'
+    /^::ffff:a9fe:/i.test(hostname) ||
+    /^fe[89ab][0-9a-f]:/i.test(hostname)
   ) {
     throw new Error(`Upstream host blocked by SSRF guard: ${hostname}`);
   }
@@ -304,8 +305,8 @@ export async function startProxyServer(opts: ProxyOptions): Promise<RunningProxy
       log(`[kavrail] WARN budget cap would block ${urlPath} (remaining=${reserveResult.remainingMicro?.toString() ?? '0'})`);
     }
 
-    // 2. Scan / scrub secrets & PII (including URL/JSON-escape/base64 obfuscation).
-    const scanVault = mode === 'warn' ? new ReversibleVault() : vault;
+    // 2. Scan / scrub secrets & PII using a per-request vault (no unbounded plaintext retention in RAM).
+    const scanVault = opts.vault ?? new ReversibleVault();
     const scrubResult = scanVault.scrubDeep(parsedBody);
     let outboundPayload = rawBody.toString('utf8');
     if (scrubResult.swappedCount > 0) {
@@ -478,6 +479,14 @@ export async function startProxyServer(opts: ProxyOptions): Promise<RunningProxy
             outBody = rawScan.redacted;
             action = 'redact';
           }
+        }
+      } else if (contentType.toLowerCase().startsWith('text/') && respText.trim()) {
+        const rawScan = scanVault.scrub(respText);
+        respSecrets = rawScan.swappedCount;
+        respObfuscated = rawScan.obfuscatedCount;
+        if (respSecrets > 0 && mode === 'enforce') {
+          outBody = rawScan.redacted;
+          action = 'redact';
         }
       }
 

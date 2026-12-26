@@ -2,14 +2,16 @@
 
 import { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
-import { SlidersHorizontal, X } from 'lucide-react';
-import { EmptyState, ErrorBanner, formatInr, PageHeader, StatusBadge } from '@/components/ui';
+import { SlidersHorizontal } from 'lucide-react';
+import { BudgetMeter, Drawer, EmptyState, ErrorBanner, formatInrBudget, formatTokens, PageHeader, StatusBadge } from '@/components/ui';
 
 interface Team {
   team_id: string;
   name: string;
   budget_micro_inr: string;
   spent_micro_inr: string;
+  token_budget: string | null;
+  tokens_used: string;
   rpm: number;
   route_policy: string;
   blocked_topics: string[];
@@ -17,6 +19,7 @@ interface Team {
   shadow_enabled: boolean;
   shadow_provider?: string | null;
   shadow_sample_rate?: number;
+  config_version?: number;
 }
 
 interface TeamKey {
@@ -33,8 +36,10 @@ export default function TeamsPage() {
   const [teams, setTeams] = useState<Team[]>([]);
   const [name, setName] = useState('');
   const [budget, setBudget] = useState('500');
+  const [tokenBudget, setTokenBudget] = useState('');
   const [rpm, setRpm] = useState('60');
   const [topics, setTopics] = useState('weapons');
+  const [shadowOptions, setShadowOptions] = useState<string[]>([...SHADOW_PROVIDERS]);
   const [submitting, setSubmitting] = useState(false);
   const [loading, setLoading] = useState(true);
   const [revealedKey, setRevealedKey] = useState<string | null>(null);
@@ -43,6 +48,7 @@ export default function TeamsPage() {
   const [keys, setKeys] = useState<TeamKey[]>([]);
   const [editingTeam, setEditingTeam] = useState<Team | null>(null);
   const [editBudgetInr, setEditBudgetInr] = useState('500');
+  const [editTokenBudget, setEditTokenBudget] = useState('');
   const [editRpm, setEditRpm] = useState('60');
   const [editTopics, setEditTopics] = useState('');
   const [editPiiMode, setEditPiiMode] = useState<'redact' | 'off'>('redact');
@@ -70,11 +76,18 @@ export default function TeamsPage() {
 
   useEffect(() => {
     void refresh();
+    fetch('/api/eval/providers')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d: { providers?: string[] } | null) => {
+        if (d?.providers?.length) setShadowOptions(d.providers);
+      })
+      .catch(() => {});
   }, []);
 
   function openEditor(team: Team) {
     setEditingTeam(team);
     setEditBudgetInr(String(Number(team.budget_micro_inr) / 1_000_000));
+    setEditTokenBudget(team.token_budget ?? '');
     setEditRpm(String(team.rpm));
     setEditTopics((team.blocked_topics ?? []).join(', '));
     setEditPiiMode(team.pii_mode ?? 'redact');
@@ -89,7 +102,7 @@ export default function TeamsPage() {
   async function loadKeys(teamId: string) {
     setSelectedTeamId(teamId);
     try {
-      const r = await fetch(`/api/teams/${teamId}/keys`);
+      const r = await fetch(`/api/teams/${encodeURIComponent(teamId)}/keys`);
       if (r.ok) {
         const d = (await r.json()) as { keys: TeamKey[] };
         setKeys(d.keys ?? []);
@@ -108,10 +121,17 @@ export default function TeamsPage() {
     setSubmitting(true);
     try {
       const blocked_topics = topics.split(',').map((s) => s.trim()).filter(Boolean);
+      const parsedTok = tokenBudget.trim() === '' ? null : Number(tokenBudget);
       const res = await fetch('/api/teams', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name: name.trim(), budget_inr: Number(budget) || 0, rpm: Number(rpm) || 60, blocked_topics }),
+        body: JSON.stringify({
+          name: name.trim(),
+          budget_inr: Number(budget) || 0,
+          token_budget: parsedTok !== null && Number.isInteger(parsedTok) && parsedTok >= 0 ? parsedTok : null,
+          rpm: Number(rpm) || 60,
+          blocked_topics,
+        }),
       });
       if (res.ok) {
         setName('');
@@ -130,7 +150,7 @@ export default function TeamsPage() {
 
   async function patchTeam(teamId: string, patch: Record<string, unknown>): Promise<boolean> {
     try {
-      const res = await fetch(`/api/teams/${teamId}`, {
+      const res = await fetch(`/api/teams/${encodeURIComponent(teamId)}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(patch),
@@ -174,9 +194,16 @@ export default function TeamsPage() {
       return;
     }
 
+    const parsedTokBudget = editTokenBudget.trim() === '' ? null : Math.floor(Number(editTokenBudget));
+    if (parsedTokBudget !== null && (!Number.isFinite(parsedTokBudget) || parsedTokBudget < 0)) {
+      setError('Token budget must be empty (unlimited) or an integer >= 0');
+      return;
+    }
+
     setSavingEdit(true);
     const ok = await patchTeam(editingTeam.team_id, {
       budget_inr: budgetVal,
+      token_budget: parsedTokBudget,
       rpm: rpmVal,
       blocked_topics: editTopics.split(',').map((s) => s.trim()).filter(Boolean),
       pii_mode: editPiiMode,
@@ -195,7 +222,7 @@ export default function TeamsPage() {
 
   async function mintKey(teamId: string) {
     try {
-      const res = await fetch(`/api/teams/${teamId}/keys`, {
+      const res = await fetch(`/api/teams/${encodeURIComponent(teamId)}/keys`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ label: 'admin-ui-key' }),
@@ -216,7 +243,7 @@ export default function TeamsPage() {
 
   async function revokeKey(kid: string) {
     try {
-      const res = await fetch(`/api/keys/${kid}`, { method: 'DELETE' });
+      const res = await fetch(`/api/keys/${encodeURIComponent(kid)}`, { method: 'DELETE' });
       if (res.ok && selectedTeamId) {
         await loadKeys(selectedTeamId);
       }
@@ -270,7 +297,7 @@ export default function TeamsPage() {
         </div>
       ) : null}
 
-      <form onSubmit={createTeam} className="mb-6 grid grid-cols-1 gap-3 rounded-[12px] border border-border-subtle bg-surface p-5 sm:grid-cols-5">
+      <form onSubmit={createTeam} className="mb-6 grid grid-cols-1 gap-3 rounded-[12px] border border-border-subtle bg-surface p-5 sm:grid-cols-6">
         <label className="text-[12px] text-muted">
           Team name
           <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Checkout squad" className="mt-1 w-full rounded-[8px] border border-border-default bg-inset px-3 py-2 text-[14px] text-primary" />
@@ -278,6 +305,10 @@ export default function TeamsPage() {
         <label className="text-[12px] text-muted">
           Budget (INR)
           <input type="number" min="0" step="0.01" value={budget} onChange={(e) => setBudget(e.target.value)} className="mt-1 w-full rounded-[8px] border border-border-default bg-inset px-3 py-2 font-mono text-[14px] text-primary" />
+        </label>
+        <label className="text-[12px] text-muted">
+          Token budget
+          <input type="number" min="0" placeholder="Unlimited" value={tokenBudget} onChange={(e) => setTokenBudget(e.target.value)} className="mt-1 w-full rounded-[8px] border border-border-default bg-inset px-3 py-2 font-mono text-[14px] text-primary" />
         </label>
         <label className="text-[12px] text-muted">
           RPM limit
@@ -308,7 +339,7 @@ export default function TeamsPage() {
                   <th scope="col" className="px-4 py-2.5 font-medium">Policy</th>
                   <th scope="col" className="px-4 py-2.5 font-medium">Guardrails & shadow</th>
                   <th scope="col" className="px-4 py-2.5 font-medium text-right">RPM</th>
-                  <th scope="col" className="px-4 py-2.5 font-medium text-right">Spent / Budget</th>
+                  <th scope="col" className="px-4 py-2.5 font-medium">INR / Token budgets</th>
                   <th scope="col" className="px-4 py-2.5 font-medium text-right">Actions</th>
                 </tr>
               </thead>
@@ -350,8 +381,21 @@ export default function TeamsPage() {
                         </div>
                       </td>
                       <td className="px-4 py-2.5 font-mono tabular text-right text-secondary">{t.rpm}</td>
-                      <td className="px-4 py-2.5 font-mono tabular text-right text-primary">
-                        {formatInr(Number(t.spent_micro_inr) / 1_000_000, 4)} / {formatInr(Number(t.budget_micro_inr) / 1_000_000)}
+                      <td className="px-4 py-2.5 min-w-[200px] space-y-2">
+                        <BudgetMeter
+                          used={Number(t.spent_micro_inr)}
+                          limit={Number(t.budget_micro_inr)}
+                          label={`${formatInrBudget(Number(t.spent_micro_inr) / 1_000_000)} / ${formatInrBudget(Number(t.budget_micro_inr) / 1_000_000)}`}
+                        />
+                        <BudgetMeter
+                          used={Number(t.tokens_used ?? 0)}
+                          limit={t.token_budget === null || t.token_budget === undefined ? null : Number(t.token_budget)}
+                          label={
+                            t.token_budget === null || t.token_budget === undefined
+                              ? `${formatTokens(t.tokens_used ?? 0)} tok`
+                              : `${formatTokens(t.tokens_used ?? 0)} / ${formatTokens(t.token_budget)} tok`
+                          }
+                        />
                       </td>
                       <td className="px-4 py-2.5 text-right whitespace-nowrap space-x-2">
                         <button
@@ -386,78 +430,86 @@ export default function TeamsPage() {
             </table>
           </div>
 
-          {editingTeam ? (
-            <form
-              onSubmit={saveTeamEdit}
-              aria-label={`Edit configuration for ${editingTeam.name}`}
-              className="rounded-[12px] border border-border-default bg-surface p-5 space-y-4"
-            >
-              <div className="flex items-center justify-between border-b border-border-subtle pb-3">
-                <div>
-                  <h2 className="text-[15px] font-medium text-primary">
-                    Edit team · <span className="font-mono">{editingTeam.name}</span>
-                  </h2>
-                  <p className="font-mono text-[11px] text-muted">{editingTeam.team_id}</p>
+          <Drawer
+            open={Boolean(editingTeam)}
+            title={editingTeam ? `Edit ${editingTeam.name}` : 'Edit team'}
+            subtitle={editingTeam ? `${editingTeam.team_id} · config v${editingTeam.config_version ?? 1}` : undefined}
+            onClose={() => setEditingTeam(null)}
+          >
+            {editingTeam ? (
+              <form onSubmit={saveTeamEdit} className="space-y-4">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <label className="text-[12px] text-muted">
+                    Budget (INR)
+                    <input
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      value={editBudgetInr}
+                      onChange={(e) => setEditBudgetInr(e.target.value)}
+                      className="mt-1 w-full rounded-[8px] border border-border-default bg-inset px-3 py-2 font-mono text-[13px] text-primary"
+                    />
+                  </label>
+                  <label className="text-[12px] text-muted">
+                    Token budget (empty = unlimited, 0 = blocked)
+                    <input
+                      type="number"
+                      min="0"
+                      placeholder="Unlimited"
+                      value={editTokenBudget}
+                      onChange={(e) => setEditTokenBudget(e.target.value)}
+                      className="mt-1 w-full rounded-[8px] border border-border-default bg-inset px-3 py-2 font-mono text-[13px] text-primary"
+                    />
+                  </label>
+                  <label className="text-[12px] text-muted">
+                    RPM limit
+                    <input
+                      type="number"
+                      min="1"
+                      value={editRpm}
+                      onChange={(e) => setEditRpm(e.target.value)}
+                      className="mt-1 w-full rounded-[8px] border border-border-default bg-inset px-3 py-2 font-mono text-[13px] text-primary"
+                    />
+                  </label>
+                  <label className="text-[12px] text-muted">
+                    Routing policy
+                    <select
+                      value={editPolicy}
+                      onChange={(e) => setEditPolicy(e.target.value as 'cheapest' | 'fastest' | 'best_quality')}
+                      className="mt-1 w-full rounded-[8px] border border-border-default bg-inset px-3 py-2 font-mono text-[13px] text-primary"
+                    >
+                      <option value="cheapest">cheapest</option>
+                      <option value="fastest">fastest</option>
+                      <option value="best_quality">best_quality</option>
+                    </select>
+                  </label>
+                  <label className="text-[12px] text-muted">
+                    PII mode
+                    <select
+                      value={editPiiMode}
+                      onChange={(e) => setEditPiiMode(e.target.value as 'redact' | 'off')}
+                      className="mt-1 w-full rounded-[8px] border border-border-default bg-inset px-3 py-2 font-mono text-[13px] text-primary"
+                    >
+                      <option value="redact">redact</option>
+                      <option value="off">off</option>
+                    </select>
+                  </label>
+                  <label className="text-[12px] text-muted">
+                    Shadow provider
+                    <select
+                      value={editShadowProvider}
+                      onChange={(e) => setEditShadowProvider(e.target.value)}
+                      className="mt-1 w-full rounded-[8px] border border-border-default bg-inset px-3 py-2 font-mono text-[13px] text-primary"
+                    >
+                      <option value="">(none)</option>
+                      {shadowOptions.map((p) => (
+                        <option key={p} value={p}>{p}</option>
+                      ))}
+                    </select>
+                  </label>
                 </div>
-                <button
-                  type="button"
-                  aria-label="Close team editor"
-                  onClick={() => setEditingTeam(null)}
-                  className="min-h-[34px] min-w-[34px] inline-flex items-center justify-center rounded-[8px] border border-border-subtle text-muted hover:text-primary transition-colors"
-                >
-                  <X className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
-                </button>
-              </div>
 
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                <label className="text-[12px] text-muted">
-                  Budget (INR)
-                  <input
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    value={editBudgetInr}
-                    onChange={(e) => setEditBudgetInr(e.target.value)}
-                    className="mt-1 w-full rounded-[8px] border border-border-default bg-inset px-3 py-2 font-mono text-[13px] text-primary"
-                  />
-                </label>
-                <label className="text-[12px] text-muted">
-                  RPM limit
-                  <input
-                    type="number"
-                    min="1"
-                    value={editRpm}
-                    onChange={(e) => setEditRpm(e.target.value)}
-                    className="mt-1 w-full rounded-[8px] border border-border-default bg-inset px-3 py-2 font-mono text-[13px] text-primary"
-                  />
-                </label>
-                <label className="text-[12px] text-muted">
-                  Routing policy
-                  <select
-                    value={editPolicy}
-                    onChange={(e) => setEditPolicy(e.target.value as 'cheapest' | 'fastest' | 'best_quality')}
-                    className="mt-1 w-full rounded-[8px] border border-border-default bg-inset px-3 py-2 font-mono text-[13px] text-primary"
-                  >
-                    <option value="cheapest">cheapest</option>
-                    <option value="fastest">fastest</option>
-                    <option value="best_quality">best_quality</option>
-                  </select>
-                </label>
-                <label className="text-[12px] text-muted">
-                  PII mode
-                  <select
-                    value={editPiiMode}
-                    onChange={(e) => setEditPiiMode(e.target.value as 'redact' | 'off')}
-                    className="mt-1 w-full rounded-[8px] border border-border-default bg-inset px-3 py-2 font-mono text-[13px] text-primary"
-                  >
-                    <option value="redact">redact</option>
-                    <option value="off">off</option>
-                  </select>
-                </label>
-              </div>
-
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                <label className="text-[12px] text-muted sm:col-span-2">
+                <label className="block text-[12px] text-muted">
                   Blocked topics (comma-separated)
                   <input
                     value={editTopics}
@@ -466,20 +518,8 @@ export default function TeamsPage() {
                     className="mt-1 w-full rounded-[8px] border border-border-default bg-inset px-3 py-2 text-[13px] text-primary"
                   />
                 </label>
-                <label className="text-[12px] text-muted">
-                  Shadow provider
-                  <select
-                    value={editShadowProvider}
-                    onChange={(e) => setEditShadowProvider(e.target.value)}
-                    className="mt-1 w-full rounded-[8px] border border-border-default bg-inset px-3 py-2 font-mono text-[13px] text-primary"
-                  >
-                    <option value="">(none)</option>
-                    {SHADOW_PROVIDERS.map((p) => (
-                      <option key={p} value={p}>{p}</option>
-                    ))}
-                  </select>
-                </label>
-                <label className="text-[12px] text-muted">
+
+                <label className="block text-[12px] text-muted">
                   Shadow sample rate (0–1)
                   <input
                     type="number"
@@ -491,9 +531,7 @@ export default function TeamsPage() {
                     className="mt-1 w-full rounded-[8px] border border-border-default bg-inset px-3 py-2 font-mono text-[13px] text-primary"
                   />
                 </label>
-              </div>
 
-              <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
                 <label className="inline-flex items-center gap-2.5 text-[13px] text-secondary cursor-pointer">
                   <input
                     type="checkbox"
@@ -504,7 +542,7 @@ export default function TeamsPage() {
                   <span>Enable fire-and-forget shadow traffic mirroring</span>
                 </label>
 
-                <div className="flex items-center gap-2">
+                <div className="flex items-center justify-end gap-2 border-t border-border-subtle pt-4">
                   <button
                     type="button"
                     onClick={() => setEditingTeam(null)}
@@ -520,9 +558,9 @@ export default function TeamsPage() {
                     {savingEdit ? 'Saving...' : 'Save changes'}
                   </button>
                 </div>
-              </div>
-            </form>
-          ) : null}
+              </form>
+            ) : null}
+          </Drawer>
 
           {selectedTeamId ? (
             <div className="rounded-[12px] border border-border-subtle bg-surface p-5">
