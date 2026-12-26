@@ -39,9 +39,9 @@ export function PageHeader({
   action?: React.ReactNode;
 }) {
   return (
-    <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between border-b border-border-subtle pb-4">
+    <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between border-b border-border-subtle pb-4">
       <div>
-        <h1 className="text-[22px] font-medium leading-[1.2] tracking-[-0.02em] text-primary">
+        <h1 className="text-[20px] font-medium leading-[1.2] tracking-[-0.025em] text-primary">
           {title}
         </h1>
         <p className="mt-1 text-[13px] text-muted">{subtitle}</p>
@@ -61,12 +61,12 @@ export function StatCard({
   comparison: string;
 }) {
   return (
-    <div className="rounded-[12px] border border-border-subtle bg-surface p-5">
+    <div className="rounded-[8px] border border-border-subtle bg-surface p-4">
       <div className="text-[12px] text-muted">{label}</div>
-      <div className="mt-2 font-mono text-[26px] font-medium leading-none tabular text-primary">
+      <div className="mt-1.5 font-mono text-[22px] font-medium leading-none tabular tracking-[-0.02em] text-primary">
         {value}
       </div>
-      <div className="mt-2 text-[12px] text-secondary">{comparison}</div>
+      <div className="mt-1.5 text-[11px] text-secondary">{comparison}</div>
     </div>
   );
 }
@@ -99,7 +99,7 @@ export function StatusBadge({
             ? 'bg-status-info'
             : 'bg-muted';
   return (
-    <span className={`inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 font-mono text-[11px] leading-[1.4] ${styles}`}>
+    <span className={`inline-flex items-center gap-1.5 rounded-[4px] border border-border-subtle px-1.5 py-0.5 font-mono text-[11px] leading-[1.3] ${styles}`}>
       <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${dot}`} aria-hidden="true" />
       <span>{label}</span>
     </span>
@@ -156,9 +156,9 @@ export function EmptyState({
   action?: React.ReactNode;
 }) {
   return (
-    <div className="rounded-[12px] border border-border-subtle bg-surface p-8 text-center">
-      <h2 className="text-[14px] font-medium text-primary">{title}</h2>
-      <p className="mt-1 text-[13px] text-muted">{description}</p>
+    <div className="rounded-[8px] border border-border-subtle bg-inset p-6 text-center">
+      <h2 className="text-[13px] font-medium text-primary">{title}</h2>
+      <p className="mt-1 text-[12px] text-muted">{description}</p>
       {action ? <div className="mt-4">{action}</div> : null}
     </div>
   );

@@ -22,6 +22,9 @@ services:
         value: "false"
       - key: ALLOW_PROD_EVAL_HOOKS
         value: "false"
+      # Set ALLOW_UNAUTH_EVAL_HOOKS=true ONLY during grading if the evaluator sends no X-Eval-Secret header.
+      - key: ALLOW_UNAUTH_EVAL_HOOKS
+        value: "false"
       - key: ENABLE_CHAOS_HEADER
         value: "false"
       - key: ALLOW_UNAUTH_ADMIN
@@ -37,7 +40,7 @@ services:
       - key: CACHE_TTL_SECONDS
         value: "300"
       - key: NVIDIA_MODEL
-        value: nvidia/nemotron-3.5-lightning-30b-a3b
+        value: nvidia/nemotron-3.5-super-vl-120b-a12b
       - key: GROQ_MODEL
         value: openai/gpt-oss-120b
       - key: GEMINI_MODEL

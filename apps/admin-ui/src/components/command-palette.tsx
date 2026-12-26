@@ -62,7 +62,7 @@ export function CommandPalette({
       {
         id: 'copy-url',
         label: 'Copy gateway base URL',
-        hint: 'http://localhost:8000/v1',
+        hint: 'current origin /v1',
         icon: Copy,
         run: async () => {
           const origin = typeof window !== 'undefined' ? window.location.origin : 'http://localhost:8000';
@@ -111,7 +111,7 @@ export function CommandPalette({
             exit={{ opacity: 0, y: -8, scale: 0.98 }}
             transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-[540px] overflow-hidden rounded-[12px] border border-border-default bg-surface"
+            className="w-full max-w-[540px] overflow-hidden rounded-[8px] border border-border-default bg-surface"
           >
             <div className="flex items-center gap-2.5 border-b border-border-subtle px-4 py-3">
               <Search className="h-4 w-4 text-muted shrink-0" strokeWidth={1.5} aria-hidden="true" />

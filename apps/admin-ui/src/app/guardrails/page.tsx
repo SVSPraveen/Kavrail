@@ -100,7 +100,7 @@ export default function GuardrailsPage() {
           </div>
 
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-            <div className="rounded-[12px] border border-border-subtle bg-surface p-5">
+            <div className="rounded-[8px] border border-border-subtle bg-surface p-5">
               <label htmlFor="pii-input" className="block text-[13px] font-medium text-primary mb-2">
                 Raw inbound payload
               </label>
@@ -112,7 +112,7 @@ export default function GuardrailsPage() {
                 className="w-full rounded-[8px] border border-border-default bg-inset p-3 font-mono text-[13px] text-primary"
               />
             </div>
-            <div className="rounded-[12px] border border-border-subtle bg-surface p-5">
+            <div className="rounded-[8px] border border-border-subtle bg-surface p-5">
               <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
                 <span className="text-[13px] font-medium text-primary">Token-scrubbed outbound view</span>
                 <div className="flex flex-wrap gap-1.5">
@@ -144,7 +144,7 @@ export default function GuardrailsPage() {
         </>
       ) : (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-          <div className="rounded-[12px] border border-border-subtle bg-surface p-5 space-y-3">
+          <div className="rounded-[8px] border border-border-subtle bg-surface p-5 space-y-3">
             <label className="block text-[12px] text-muted">
               Blocked topics (comma-separated)
               <input
@@ -163,7 +163,7 @@ export default function GuardrailsPage() {
               />
             </label>
           </div>
-          <div className="rounded-[12px] border border-border-subtle bg-surface p-5 space-y-3">
+          <div className="rounded-[8px] border border-border-subtle bg-surface p-5 space-y-3">
             <div className="flex items-center justify-between">
               <span className="text-[13px] font-medium text-primary">Normalized policy check</span>
               <StatusBadge

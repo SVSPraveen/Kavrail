@@ -18,8 +18,8 @@ const CACHE_SIMILARITY_THRESHOLD = Number(process.env.CACHE_SIMILARITY_THRESHOLD
 const CACHE_TTL_SECONDS = Number(process.env.CACHE_TTL_SECONDS) || 300;
 const ENABLE_CHAOS_HEADER =
   process.env.NODE_ENV === 'production'
-    ? process.env.ENABLE_CHAOS_HEADER === 'true'
-    : process.env.ENABLE_CHAOS_HEADER !== 'false';
+    ? process.env.ENABLE_CHAOS_HEADER?.trim().toLowerCase() === 'true'
+    : process.env.ENABLE_CHAOS_HEADER?.trim().toLowerCase() !== 'false';
 const INVALIDATE_CHANNEL = 'kavrail:config:invalidate';
 
 if (process.env.NODE_ENV === 'production') {

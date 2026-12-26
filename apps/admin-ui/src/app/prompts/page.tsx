@@ -450,7 +450,7 @@ export default function PromptsPage() {
         </div>
       ) : null}
 
-      <form onSubmit={createPrompt} className="mb-6 space-y-3 rounded-[12px] border border-border-subtle bg-surface p-5">
+      <form onSubmit={createPrompt} className="mb-6 space-y-3 rounded-[8px] border border-border-subtle bg-surface p-5">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           <label className="text-[12px] text-muted">
             Team
@@ -464,7 +464,7 @@ export default function PromptsPage() {
             <input value={promptName} onChange={(e) => setPromptName(e.target.value)} placeholder="refund-reply" className="mt-1 w-full rounded-[8px] border border-border-default bg-inset px-3 py-2 font-mono text-[14px] text-primary" />
           </label>
           <div className="flex items-end">
-            <button type="submit" className="min-h-[40px] w-full rounded-[8px] bg-accent px-4 py-2 text-[14px] font-medium text-accent-ink hover:bg-accent-hover transition-colors">
+            <button type="submit" className="min-h-[40px] w-full rounded-[8px] bg-[var(--btn-primary-bg)] px-4 py-2 text-[13px] font-medium text-[var(--btn-primary-ink)] hover:bg-[var(--btn-primary-hover)] transition-colors">
               Register prompt v1
             </button>
           </div>
@@ -487,7 +487,7 @@ export default function PromptsPage() {
             const nextVer = p.versions.reduce((max, v) => Math.max(max, v.version), 0) + 1;
             const isAdding = addingVersionFor === p.prompt_id;
             return (
-              <div key={p.prompt_id} className="rounded-[12px] border border-border-subtle bg-surface p-5">
+              <div key={p.prompt_id} className="rounded-[8px] border border-border-subtle bg-surface p-5">
                 <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
                   <div>
                     <h2 className="text-[15px] font-medium text-primary font-mono">{p.name}</h2>
@@ -525,7 +525,7 @@ export default function PromptsPage() {
                       <button
                         type="submit"
                         disabled={savingVersion}
-                        className="min-h-[34px] rounded-[8px] bg-accent px-3 py-1 text-[12px] font-medium text-accent-ink hover:bg-accent-hover disabled:opacity-60 transition-colors"
+                        className="min-h-[34px] rounded-[8px] bg-[var(--btn-primary-bg)] px-3 py-1 text-[12px] font-medium text-[var(--btn-primary-ink)] hover:bg-[var(--btn-primary-hover)] disabled:opacity-60 transition-colors"
                       >
                         {savingVersion ? 'Saving...' : `Save v${nextVer}`}
                       </button>
@@ -557,7 +557,7 @@ export default function PromptsPage() {
                             type="button"
                             disabled={busy}
                             onClick={() => void promote(p, v.version)}
-                            className="min-h-[36px] shrink-0 rounded-[8px] bg-accent px-3 py-1.5 text-[12px] font-medium text-accent-ink hover:bg-accent-hover disabled:opacity-60 transition-colors"
+                            className="min-h-[36px] shrink-0 rounded-[8px] bg-[var(--btn-primary-bg)] px-3 py-1.5 text-[12px] font-medium text-[var(--btn-primary-ink)] hover:bg-[var(--btn-primary-hover)] disabled:opacity-60 transition-colors"
                           >
                             {busy ? 'Promoting...' : `Promote v${v.version}`}
                           </button>
@@ -573,7 +573,7 @@ export default function PromptsPage() {
       )}
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2 mb-8">
-        <form onSubmit={createDataset} className="rounded-[12px] border border-border-subtle bg-surface p-5 space-y-3">
+        <form onSubmit={createDataset} className="rounded-[8px] border border-border-subtle bg-surface p-5 space-y-3">
           <div className="flex items-center gap-2 border-b border-border-subtle pb-3">
             <Database className="h-4 w-4 text-accent" strokeWidth={1.5} aria-hidden="true" />
             <h2 className="text-[15px] font-medium text-primary">Eval datasets</h2>
@@ -627,7 +627,7 @@ export default function PromptsPage() {
             <button
               type="submit"
               disabled={creatingDataset}
-              className="min-h-[36px] rounded-[8px] bg-accent px-4 py-1.5 text-[13px] font-medium text-accent-ink hover:bg-accent-hover disabled:opacity-60 transition-colors"
+              className="min-h-[36px] rounded-[8px] bg-[var(--btn-primary-bg)] px-4 py-1.5 text-[12px] font-medium text-[var(--btn-primary-ink)] hover:bg-[var(--btn-primary-hover)] disabled:opacity-60 transition-colors"
             >
               {creatingDataset ? 'Creating...' : 'Create dataset'}
             </button>
@@ -645,7 +645,7 @@ export default function PromptsPage() {
           ) : null}
         </form>
 
-        <form onSubmit={triggerEvalRun} className="rounded-[12px] border border-border-subtle bg-surface p-5 space-y-3">
+        <form onSubmit={triggerEvalRun} className="rounded-[8px] border border-border-subtle bg-surface p-5 space-y-3">
           <div className="flex items-center gap-2 border-b border-border-subtle pb-3">
             <FlaskConical className="h-4 w-4 text-accent" strokeWidth={1.5} aria-hidden="true" />
             <h2 className="text-[15px] font-medium text-primary">Run version vs model comparison</h2>
@@ -748,7 +748,7 @@ export default function PromptsPage() {
             <button
               type="submit"
               disabled={triggeringRun || !selectedRunPrompt || !runDatasetId}
-              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-[8px] bg-accent px-4 py-1.5 text-[13px] font-medium text-accent-ink hover:bg-accent-hover disabled:opacity-60 transition-colors"
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-[8px] bg-[var(--btn-primary-bg)] px-4 py-1.5 text-[12px] font-medium text-[var(--btn-primary-ink)] hover:bg-[var(--btn-primary-hover)] disabled:opacity-60 transition-colors"
             >
               <Play className="h-3.5 w-3.5 fill-current" strokeWidth={1.5} aria-hidden="true" />
               {triggeringRun ? 'Queueing eval...' : 'Run eval matrix'}
@@ -795,7 +795,7 @@ export default function PromptsPage() {
                   : null;
 
               return (
-                <div key={run.eval_run_id} className="rounded-[12px] border border-border-subtle bg-surface p-5 space-y-3">
+                <div key={run.eval_run_id} className="rounded-[8px] border border-border-subtle bg-surface p-5 space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="font-mono text-[13px] font-medium text-primary">{run.eval_run_id}</span>

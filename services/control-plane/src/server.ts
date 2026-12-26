@@ -7,13 +7,15 @@ const PORT = Number(process.env.PORT) || 8081;
 const DATABASE_URL = process.env.DATABASE_URL ?? 'postgres://tomato:tomato@postgres:5432/tomato';
 const REDIS_URL = process.env.REDIS_URL ?? 'redis://redis:6379';
 const API_KEY_PEPPER = process.env.API_KEY_PEPPER ?? '';
-const ENABLE_EVAL_HOOKS = process.env.ENABLE_EVAL_HOOKS === 'true';
-const ALLOW_PROD_EVAL_HOOKS = process.env.ALLOW_PROD_EVAL_HOOKS === 'true';
+const isTrue = (v: string | undefined) => v?.trim().toLowerCase() === 'true';
+const ENABLE_EVAL_HOOKS = isTrue(process.env.ENABLE_EVAL_HOOKS);
+const ALLOW_PROD_EVAL_HOOKS = isTrue(process.env.ALLOW_PROD_EVAL_HOOKS);
+const ALLOW_UNAUTH_EVAL_HOOKS = isTrue(process.env.ALLOW_UNAUTH_EVAL_HOOKS);
 const EVAL_SECRET = process.env.EVAL_SECRET || undefined;
 const ADMIN_API_TOKEN = process.env.ADMIN_API_TOKEN || undefined;
-const ALLOW_UNAUTH_ADMIN = process.env.ALLOW_UNAUTH_ADMIN === 'true';
+const ALLOW_UNAUTH_ADMIN = isTrue(process.env.ALLOW_UNAUTH_ADMIN);
 const GATEWAY_URL = process.env.KAVRAIL_GATEWAY_URL || process.env.TOMATO_GATEWAY_URL || 'http://caddy:8000';
-const ALLOW_PROD_DEMO_BURST = process.env.ALLOW_PROD_DEMO_BURST === 'true';
+const ALLOW_PROD_DEMO_BURST = isTrue(process.env.ALLOW_PROD_DEMO_BURST);
 const LIVE_EVENTS_CHANNEL = 'kavrail:live:events';
 
 async function main(): Promise<void> {
@@ -41,6 +43,7 @@ async function main(): Promise<void> {
     apiKeyPepper: API_KEY_PEPPER,
     enableEvalHooks: ENABLE_EVAL_HOOKS,
     allowProdEvalHooks: ALLOW_PROD_EVAL_HOOKS,
+    allowUnauthEvalHooks: ALLOW_UNAUTH_EVAL_HOOKS,
     evalSecret: EVAL_SECRET,
     adminToken: ADMIN_API_TOKEN,
     allowUnauthAdmin: ALLOW_UNAUTH_ADMIN,

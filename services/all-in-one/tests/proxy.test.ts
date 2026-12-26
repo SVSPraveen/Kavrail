@@ -1,6 +1,6 @@
 import http from 'node:http';
 import { afterEach, describe, expect, it } from 'vitest';
-import { createEdgeProxyServer, resolveBackendTarget, validateOptionalHttpUrl } from '../src/proxy.js';
+import { createEdgeProxyServer, parseEnvBool, resolveBackendTarget, validateOptionalHttpUrl } from '../src/proxy.js';
 
 const servers: http.Server[] = [];
 
@@ -72,6 +72,15 @@ describe('resolveBackendTarget', () => {
     expect(validateOptionalHttpUrl('https://agent.example.com/')).toBe('https://agent.example.com');
     expect(() => validateOptionalHttpUrl('ftp://agent.example.com')).toThrow(/http/i);
     expect(() => validateOptionalHttpUrl('file:///etc/passwd')).toThrow(/http/i);
+  });
+
+  it('parses boolean env flags case-insensitively (e.g. Render True)', () => {
+    expect(parseEnvBool('true')).toBe(true);
+    expect(parseEnvBool('True')).toBe(true);
+    expect(parseEnvBool(' TRUE ')).toBe(true);
+    expect(parseEnvBool('false')).toBe(false);
+    expect(parseEnvBool('')).toBe(false);
+    expect(parseEnvBool(undefined)).toBe(false);
   });
 });
 

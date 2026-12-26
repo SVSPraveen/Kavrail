@@ -108,7 +108,7 @@ export default function OverviewPage() {
       }
       setError(errs.length > 0 ? errs.join(' · ') : null);
     } catch {
-      setError('Control plane unreachable — start Docker Compose to view live telemetry');
+      setError('Control plane unreachable — if hosted on Render Free, wait ~50 s for wake-up and refresh (or start Docker Compose locally)');
     } finally {
       setLoading(false);
     }
@@ -160,7 +160,7 @@ export default function OverviewPage() {
           <button
             type="button"
             onClick={() => { setLoading(true); void load(); }}
-            className="min-h-[34px] rounded-[8px] border border-border-default px-3 py-1.5 text-[12px] text-secondary hover:bg-elevated hover:text-primary transition-colors"
+            className="min-h-[32px] rounded-[6px] border border-border-default bg-surface px-3 py-1 text-[12px] text-secondary hover:bg-elevated hover:text-primary transition-colors"
           >
             Refresh
           </button>
@@ -170,69 +170,70 @@ export default function OverviewPage() {
 
       <RoutingTopologyCanvas onEvent={handleLiveEvent} />
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4 mb-6">
-        <div className="rounded-[12px] border border-border-subtle bg-surface p-5">
+      {/* Unified hairline telemetry strip — avoids generic 4-card dashboard soup */}
+      <div className="mb-5 grid grid-cols-1 divide-y divide-border-subtle rounded-[8px] border border-border-subtle bg-surface sm:grid-cols-2 lg:grid-cols-4 sm:divide-y-0 sm:divide-x">
+        <div className="px-5 py-4">
           <div className="text-[12px] text-muted">p95 gateway overhead</div>
-          <div className="mt-2 font-mono text-[26px] font-medium leading-none tabular text-primary">
+          <div className="mt-1.5 font-mono text-[24px] font-medium leading-none tabular tracking-[-0.025em] text-primary">
             {loading || !metrics ? '—' : <SpringNumber value={metrics.p95_overhead_ms} format={fmtMs1} />}
           </div>
-          <div className="mt-2 text-[12px] text-secondary">
+          <div className="mt-1.5 text-[11px] text-secondary">
             {metrics
               ? `${metrics.p95_overhead_ms < 50 ? 'Within' : 'Above'} 50 ms target`
               : 'Target under 50 ms'}
           </div>
         </div>
 
-        <div className="rounded-[12px] border border-border-subtle bg-surface p-5">
+        <div className="px-5 py-4">
           <div className="text-[12px] text-muted">p50 / p95 latency</div>
-          <div className="mt-2 font-mono text-[26px] font-medium leading-none tabular text-primary">
+          <div className="mt-1.5 font-mono text-[24px] font-medium leading-none tabular tracking-[-0.025em] text-primary">
             {loading || !metrics ? '—' : `${metrics.p50_latency_ms.toFixed(0)} / ${metrics.p95_latency_ms.toFixed(0)} ms`}
           </div>
-          <div className="mt-2 text-[12px] text-secondary">
+          <div className="mt-1.5 text-[11px] text-secondary">
             {metrics ? `${metrics.total_requests} requests · ${(metrics.error_rate * 100).toFixed(1)}% errors` : 'Waiting for telemetry'}
           </div>
         </div>
 
-        <div className="rounded-[12px] border border-border-subtle bg-surface p-5">
+        <div className="px-5 py-4">
           <div className="text-[12px] text-muted">Cache hit rate</div>
-          <div className="mt-2 font-mono text-[26px] font-medium leading-none tabular text-primary">
+          <div className="mt-1.5 font-mono text-[24px] font-medium leading-none tabular tracking-[-0.025em] text-primary">
             {loading || !metrics ? '—' : <SpringNumber value={metrics.cache_hit_rate * 100} format={fmtPct} />}
           </div>
-          <div className="mt-2 text-[12px] text-secondary">
-            {formatTokens(totalTokensUsed)} tokens across {cappedTeamsCount} capped teams
+          <div className="mt-1.5 text-[11px] text-secondary">
+            {formatTokens(totalTokensUsed)} tokens · {cappedTeamsCount} capped teams
           </div>
         </div>
 
-        <div className="rounded-[12px] border border-border-subtle bg-surface p-5">
+        <div className="px-5 py-4">
           <div className="text-[12px] text-muted">Total spend</div>
-          <div className="mt-2 font-mono text-[26px] font-medium leading-none tabular text-primary">
+          <div className="mt-1.5 font-mono text-[24px] font-medium leading-none tabular tracking-[-0.025em] text-primary">
             {loading || !metrics ? '—' : <SpringNumber value={metrics.total_spend_inr} format={fmtInr4} />}
           </div>
-          <div className="mt-2 text-[12px] text-secondary">
+          <div className="mt-1.5 text-[11px] text-secondary">
             {metrics ? `${metrics.spend_by_team.length} active teams in SQL` : 'Waiting for telemetry'}
           </div>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-        <div className="lg:col-span-2">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
+        <div>
           <LatencySpendChart points={series} />
         </div>
 
-        <div className="space-y-4">
-          <div className="rounded-[12px] border border-border-subtle bg-surface p-5">
-            <h2 className="text-[14px] font-medium text-primary mb-3">Provider circuits</h2>
+        <div className="divide-y divide-border-subtle rounded-[8px] border border-border-subtle bg-surface overflow-hidden">
+          <div className="p-5">
+            <h2 className="text-[13px] font-medium text-primary mb-3">Provider circuits</h2>
             {loading ? (
-              <p className="text-[13px] text-muted">Loading circuit status...</p>
+              <p className="text-[12px] text-muted">Loading circuit status...</p>
             ) : breakers.length === 0 ? (
-              <p className="text-[13px] text-muted">Configured providers idle and closed</p>
+              <p className="text-[12px] text-muted">Configured providers idle and closed</p>
             ) : (
               <ul className="divide-y divide-border-subtle">
                 {breakers.map((b) => (
-                  <li key={b.id} className="flex items-center justify-between py-2 first:pt-0 last:pb-0 text-[13px]">
+                  <li key={b.id} className="flex items-center justify-between py-2 first:pt-0 last:pb-0 text-[12px]">
                     <span className="font-mono text-secondary">{b.id}</span>
                     <StatusBadge
-                      label={`cb:${b.state}${b.failures > 0 ? ` (${b.failures})` : ''}`}
+                      label={`${b.state}${b.failures > 0 ? ` (${b.failures})` : ''}`}
                       tone={b.state === 'closed' ? 'ok' : b.state === 'half_open' ? 'warn' : 'err'}
                     />
                   </li>
@@ -241,14 +242,14 @@ export default function OverviewPage() {
             )}
           </div>
 
-          <div className="rounded-[12px] border border-border-subtle bg-surface p-5">
-            <h2 className="text-[14px] font-medium text-primary mb-3">Spend by team</h2>
+          <div className="p-5">
+            <h2 className="text-[13px] font-medium text-primary mb-3">Spend by team</h2>
             {loading ? (
-              <p className="text-[13px] text-muted">Loading spend...</p>
+              <p className="text-[12px] text-muted">Loading spend...</p>
             ) : error && !metrics ? null : topSpend.length === 0 ? (
               <EmptyState
                 title="No spend recorded"
-                description="Press Replay demo burst or send a completion to /v1/chat/completions"
+                description="Press Replay burst or send a completion to /v1/chat/completions"
               />
             ) : (
               <ul className="space-y-3">
@@ -266,9 +267,9 @@ export default function OverviewPage() {
                       {budgetInr !== null ? (
                         <BudgetMeter used={row.spend_inr} limit={budgetInr} />
                       ) : (
-                        <div className="h-1.5 w-full overflow-hidden rounded-[4px] bg-inset">
+                        <div className="h-1 w-full overflow-hidden rounded-[2px] bg-inset">
                           <div
-                            className="h-full rounded-[4px]"
+                            className="h-full rounded-[2px]"
                             style={{
                               width: `${Math.max(4, (row.spend_inr / maxSpendInr) * 100)}%`,
                               backgroundColor: idx === 0 ? 'var(--accent)' : 'var(--chart-2)',

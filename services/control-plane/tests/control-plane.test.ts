@@ -92,6 +92,62 @@ describe('Control Plane API', () => {
     await offApp.close();
   });
 
+  it('supports explicit allowUnauthEvalHooks in production when grader sends no X-Eval-Secret', async () => {
+    expect(() =>
+      buildControlPlaneApp({
+        store: new InMemoryControlPlaneStore(),
+        apiKeyPepper: PEPPER,
+        enableEvalHooks: true,
+        allowProdEvalHooks: true,
+        allowUnauthAdmin: true,
+        nodeEnv: 'production',
+      }),
+    ).toThrow(/EVAL_SECRET/);
+
+    const openApp = buildControlPlaneApp({
+      store: new InMemoryControlPlaneStore(),
+      apiKeyPepper: PEPPER,
+      enableEvalHooks: true,
+      allowProdEvalHooks: true,
+      allowUnauthEvalHooks: true,
+      allowUnauthAdmin: true,
+      nodeEnv: 'production',
+    });
+    expect((await openApp.inject({ method: 'GET', url: '/api/eval/providers' })).statusCode).toBe(200);
+    await openApp.close();
+  });
+
+  it('rate-limits POST /api/demo/burst and revokes its temporary API key after completion', async () => {
+    const gw = await startMockGateway((_req, _body, res) => {
+      res.writeHead(200, { 'Content-Type': 'application/json', 'x-kavrail-provider': 'nvidia' });
+      res.end(JSON.stringify({ id: 'ok', choices: [{ message: { role: 'assistant', content: 'ok' } }] }));
+    });
+    const store = new InMemoryControlPlaneStore();
+    const app = buildControlPlaneApp({
+      store,
+      apiKeyPepper: PEPPER,
+      enableEvalHooks: false,
+      gatewayUrl: gw.url,
+      enableDemoBurst: true,
+      demoBurstCooldownMs: 10_000,
+    });
+    try {
+      const first = await app.inject({ method: 'POST', url: '/api/demo/burst', payload: {} });
+      expect(first.statusCode).toBe(200);
+      const { team_id } = first.json() as { team_id: string };
+      const keys = await store.listApiKeys(team_id);
+      expect(keys.length).toBeGreaterThanOrEqual(1);
+      expect(keys.every((k) => !k.is_active)).toBe(true);
+
+      const second = await app.inject({ method: 'POST', url: '/api/demo/burst', payload: {} });
+      expect(second.statusCode).toBe(429);
+      expect(second.headers['retry-after']).toBeDefined();
+    } finally {
+      await app.close();
+      await gw.close();
+    }
+  });
+
   it('manages prompts v1/v2, zero-deploy promote, shadow allowlist, metrics, and shadow report', async () => {
     const store = new InMemoryControlPlaneStore();
     const invalidations: string[] = [];

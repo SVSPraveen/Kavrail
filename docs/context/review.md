@@ -249,3 +249,14 @@
 - **Root Cause:** `donePromise` resolved immediately upon receiving the 4th `stdout` JSON-RPC line (or child `'exit'`), before Node finished reading the separate `stderr` pipe FD on Linux CI.
 - **Prevention Rule:** Always await child `'close'` (after ending `stdin`) before asserting on `stderr` chunks from spawned CLI subprocesses.
 - **Verified By:** `pnpm --filter kavrail-cli test` (`18/18`) and GitHub Actions CI run on amended push.
+
+### L-040 · [2026-12-27] · Case-Sensitive Boolean Env Parsing Disabled Chaos Header on Render (`all-in-one`, `gateway`, `control-plane`)
+- **Symptom / Mistake:** Render displayed `ENABLE_CHAOS_HEADER=True`, yet `chaos_failover` on a repeated burst hit `semantic-cache` with `chaos=False` even though `services/gateway/src/app.ts:473` already checks `chaosProviders.length === 0`.
+- **Root Cause:** Production env checks used strict `=== 'true'`, so `'True'` silently evaluated to `false` and skipped parsing `X-Tomato-Chaos` / `X-Kavrail-Chaos` altogether.
+- **Prevention Rule:** Always normalize boolean env flags via `raw?.trim().toLowerCase() === 'true'` (`parseEnvBool`) and keep a regression test proving `X-Tomato-Chaos` bypasses `semantic-cache`.
+- **Verified By:** `services/all-in-one/tests/proxy.test.ts` (`8/8`) and `services/gateway/tests/guardrails-cache.test.ts` (`10/10`).
+
+### L-041 · [2026-12-27] · Embed Latency Inflating `gateway_overhead_ms`, Open `demo/burst` Keys, and `ALLOW_UNAUTH_EVAL_HOOKS` (`gateway`, `control-plane`, `admin-ui`)
+- **Symptom / Mistake:** (a) Render Free reported `p95_overhead_ms: 991.38 ms` because `gateway_overhead_ms` included the external Gemini embedding HTTP call (`~350–600 ms`). (b) `POST /api/demo/burst` lacked a production cooldown and never revoked its temporary `demo-burst` API keys. (c) Production `ENABLE_EVAL_HOOKS=true` unconditionally required `EVAL_SECRET`, risking `401` if an automated grader omits `X-Eval-Secret`. (d) `admin-ui` showed hardcoded `:8000`, `compat: tomato`, and raw `503` on `/agent` in cloud single-service mode (`amount_micro_inr` vs `amount_inr` mismatch too).
+- **Prevention Rule:** Add external `embedT0` elapsed ms into `upstreamMs.value` so `gateway_overhead_ms` measures gateway overhead only; enforce a `10s` prod cooldown and revoke temp `demo-burst` keys in `finally`; keep `EVAL_SECRET` mandatory by default with explicit `ALLOW_UNAUTH_EVAL_HOOKS=true` opt-in; hide internal compat badges in UI and show a calm single-service cloud card on `/agent` `503`.
+- **Verified By:** `pnpm -r build`, `pnpm -r typecheck`, and `pnpm -r test` (all green).

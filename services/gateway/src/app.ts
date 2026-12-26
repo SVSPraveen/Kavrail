@@ -490,7 +490,10 @@ export function buildGatewayApp(options: GatewayOptions): FastifyInstance {
     let cachedEmbedding: number[] | undefined;
 
     if (cacheable && options.semanticCache) {
+      const embedT0 = performance.now();
       const lookupRes = await options.semanticCache.getWithEmbedding(stored.teamId, scopeHash, redactedPromptText);
+      // External embedding HTTP call time is not gateway CPU overhead.
+      upstreamMs.value += performance.now() - embedT0;
       cachedEmbedding = lookupRes.embedding;
       const hit = lookupRes.hit;
       if (hit) {

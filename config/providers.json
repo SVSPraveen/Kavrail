@@ -9,20 +9,20 @@
     "pricing_note": "NVIDIA NIM free developer tier (~40 RPM). meta/llama-3.3-70b-instruct returned 410 Gone on 2026-12-25; verified live 200 OK replacements: nemotron-3.5-lightning-30b-a3b (999ms) and nemotron-3.5-super-vl-120b-a12b (1689ms). 1 USD = 92.80 INR, 2026-12-25",
     "models": [
       {
-        "id": "nvidia/nemotron-3.5-lightning-30b-a3b",
-        "input_micro_inr_per_1m": 0,
-        "output_micro_inr_per_1m": 0,
-        "quality_rank": 8,
-        "latency_rank_ms": 300,
-        "supports_tools": true,
-        "supports_stream": true
-      },
-      {
         "id": "nvidia/nemotron-3.5-super-vl-120b-a12b",
         "input_micro_inr_per_1m": 0,
         "output_micro_inr_per_1m": 0,
         "quality_rank": 9,
         "latency_rank_ms": 650,
+        "supports_tools": true,
+        "supports_stream": true
+      },
+      {
+        "id": "nvidia/nemotron-3.5-lightning-30b-a3b",
+        "input_micro_inr_per_1m": 0,
+        "output_micro_inr_per_1m": 0,
+        "quality_rank": 8,
+        "latency_rank_ms": 300,
         "supports_tools": true,
         "supports_stream": true
       }

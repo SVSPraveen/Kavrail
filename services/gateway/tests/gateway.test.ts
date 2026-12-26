@@ -192,7 +192,7 @@ describe('gateway routing', () => {
     const res = await post('auto');
     expect(res.status).toBe(200);
     expect(res.headers.get('x-tomato-provider')).toBe('nvidia');
-    expect(res.headers.get('x-tomato-model')).toBe('nvidia/nemotron-3.5-lightning-30b-a3b');
+    expect(res.headers.get('x-tomato-model')).toBe('nvidia/nemotron-3.5-super-vl-120b-a12b');
   });
   it('"unknown-xyz" picks nvidia (priority 1) first on ties', async () => {
     const res = await post('unknown-xyz');

@@ -273,7 +273,7 @@ export default function TeamsPage() {
       ) : null}
 
       {revealedKey ? (
-        <div role="status" className="mb-6 rounded-[12px] border border-border-default bg-elevated p-5">
+        <div role="status" className="mb-6 rounded-[8px] border border-border-default bg-elevated p-5">
           <div className="text-[13px] font-medium text-primary">API key created — copy now, it will not be shown again</div>
           <code className="mt-2 block break-all rounded-[8px] bg-inset p-3 font-mono text-[13px] text-accent">
             {revealedKey}
@@ -282,7 +282,7 @@ export default function TeamsPage() {
             <button
               type="button"
               onClick={() => void copyKey()}
-              className="min-h-[36px] rounded-[8px] bg-accent px-3 py-1.5 text-[13px] font-medium text-accent-ink hover:bg-accent-hover transition-colors"
+              className="min-h-[36px] rounded-[8px] bg-[var(--btn-primary-bg)] px-3 py-1.5 text-[12px] font-medium text-[var(--btn-primary-ink)] hover:bg-[var(--btn-primary-hover)] transition-colors"
             >
               {copied ? 'Copied' : 'Copy key'}
             </button>
@@ -297,7 +297,7 @@ export default function TeamsPage() {
         </div>
       ) : null}
 
-      <form onSubmit={createTeam} className="mb-6 grid grid-cols-1 gap-3 rounded-[12px] border border-border-subtle bg-surface p-5 sm:grid-cols-6">
+      <form onSubmit={createTeam} className="mb-6 grid grid-cols-1 gap-3 rounded-[8px] border border-border-subtle bg-surface p-5 sm:grid-cols-6">
         <label className="text-[12px] text-muted">
           Team name
           <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Checkout squad" className="mt-1 w-full rounded-[8px] border border-border-default bg-inset px-3 py-2 text-[14px] text-primary" />
@@ -319,7 +319,7 @@ export default function TeamsPage() {
           <input value={topics} onChange={(e) => setTopics(e.target.value)} placeholder="weapons, crypto" className="mt-1 w-full rounded-[8px] border border-border-default bg-inset px-3 py-2 text-[14px] text-primary" />
         </label>
         <div className="flex items-end">
-          <button type="submit" disabled={submitting} className="min-h-[40px] w-full rounded-[8px] bg-accent px-4 py-2 text-[14px] font-medium text-accent-ink hover:bg-accent-hover disabled:opacity-60 transition-colors">
+          <button type="submit" disabled={submitting} className="min-h-[40px] w-full rounded-[8px] bg-[var(--btn-primary-bg)] px-4 py-2 text-[13px] font-medium text-[var(--btn-primary-ink)] hover:bg-[var(--btn-primary-hover)] disabled:opacity-60 transition-colors">
             {submitting ? 'Creating...' : 'Create team'}
           </button>
         </div>
@@ -331,7 +331,7 @@ export default function TeamsPage() {
         <EmptyState title="No teams configured" description="Create your first team above to mint an HMAC-protected API key" />
       ) : (
         <div className="space-y-4">
-          <div className="overflow-x-auto rounded-[12px] border border-border-subtle bg-surface">
+          <div className="overflow-x-auto rounded-[8px] border border-border-subtle bg-surface">
             <table className="w-full text-left text-[13px]">
               <thead className="bg-inset text-muted border-b border-border-subtle">
                 <tr>
@@ -553,7 +553,7 @@ export default function TeamsPage() {
                   <button
                     type="submit"
                     disabled={savingEdit}
-                    className="min-h-[36px] rounded-[8px] bg-accent px-4 py-1.5 text-[13px] font-medium text-accent-ink hover:bg-accent-hover disabled:opacity-60 transition-colors"
+                    className="min-h-[36px] rounded-[8px] bg-[var(--btn-primary-bg)] px-4 py-1.5 text-[12px] font-medium text-[var(--btn-primary-ink)] hover:bg-[var(--btn-primary-hover)] disabled:opacity-60 transition-colors"
                   >
                     {savingEdit ? 'Saving...' : 'Save changes'}
                   </button>
@@ -563,7 +563,7 @@ export default function TeamsPage() {
           </Drawer>
 
           {selectedTeamId ? (
-            <div className="rounded-[12px] border border-border-subtle bg-surface p-5">
+            <div className="rounded-[8px] border border-border-subtle bg-surface p-5">
               <div className="flex items-center justify-between mb-3">
                 <h2 className="text-[15px] font-medium text-primary">API keys · <span className="font-mono text-muted">{selectedTeamId}</span></h2>
                 <button type="button" onClick={() => setSelectedTeamId(null)} className="text-[12px] text-muted hover:text-primary">Close</button>

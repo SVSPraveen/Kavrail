@@ -79,7 +79,7 @@ const EDGE_PATHS: Array<{ id: string; d: string }> = [
 
 const CORE_NODES = [
   { id: 'client', x: 18, y: 132, w: 84, h: 60, title: 'Client', sub: 'SDK / CLI' },
-  { id: 'edge', x: 182, y: 132, w: 106, h: 60, title: 'Caddy', sub: ':8000 edge' },
+  { id: 'edge', x: 182, y: 132, w: 106, h: 60, title: 'Edge', sub: 'single origin' },
   { id: 'pii', x: 352, y: 132, w: 114, h: 60, title: 'Guardrail', sub: 'PII / topics' },
   { id: 'cache', x: 526, y: 132, w: 96, h: 60, title: 'Cache', sub: 'pgvector' },
   { id: 'router', x: 680, y: 132, w: 96, h: 60, title: 'Router', sub: 'policy + cb' },
@@ -87,7 +87,7 @@ const CORE_NODES = [
 ];
 
 const PROVIDER_NODES = [
-  { id: 'nvidia', x: 864, y: 48, w: 114, h: 48, title: 'NVIDIA NIM', sub: 'priority 1' },
+  { id: 'nvidia', x: 864, y: 48, w: 114, h: 48, title: 'NVIDIA NIM', sub: 'nemotron-120b' },
   { id: 'groq', x: 864, y: 108, w: 114, h: 48, title: 'Groq', sub: 'gpt-oss-120b' },
   { id: 'gemini', x: 864, y: 168, w: 114, h: 48, title: 'Gemini', sub: '3.5-flash-lite' },
   { id: 'openrouter', x: 864, y: 228, w: 114, h: 48, title: 'OpenRouter', sub: 'auto fallback' },
@@ -356,20 +356,20 @@ export function RoutingTopologyCanvas({
         );
 
   return (
-    <div className="mb-6 rounded-[12px] border border-border-subtle bg-surface overflow-hidden">
+    <div className="mb-5 rounded-[8px] border border-border-subtle bg-surface overflow-hidden">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border-subtle px-5 py-3">
         <div className="flex items-center gap-3">
-          <h2 className="text-[15px] font-medium text-primary">Live routing switchboard</h2>
-          <span className="inline-flex items-center gap-1.5 rounded-md bg-inset border border-border-subtle px-2 py-0.5 font-mono text-[11px] text-secondary">
+          <h2 className="text-[14px] font-medium text-primary">Live routing switchboard</h2>
+          <span className="inline-flex items-center gap-1.5 rounded-[4px] bg-inset border border-border-subtle px-2 py-0.5 font-mono text-[11px] text-secondary">
             <Radio className={`h-3 w-3 ${connected ? 'text-accent' : 'text-muted'}`} strokeWidth={1.5} aria-hidden="true" />
-            {connected ? 'sse:live' : 'sse:connecting'}
+            {connected ? 'live' : 'connecting'}
           </span>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <label className="inline-flex items-center gap-2 rounded-[8px] border border-border-subtle bg-inset px-2.5 py-1.5 font-mono text-[11px] text-secondary">
+          <label className="inline-flex items-center gap-2 rounded-[6px] border border-border-subtle bg-inset px-2.5 py-1.5 font-mono text-[11px] text-secondary">
             <ShieldAlert className="h-3.5 w-3.5 text-status-warn" strokeWidth={1.5} aria-hidden="true" />
-            <span>Chaos fail:</span>
+            <span>Chaos fail</span>
             <select
               aria-label="Chaos provider to fail during demo burst"
               value={chaosProvider}
@@ -386,10 +386,10 @@ export function RoutingTopologyCanvas({
             type="button"
             disabled={bursting}
             onClick={() => void triggerDemoBurst()}
-            className="inline-flex min-h-[34px] items-center gap-1.5 rounded-[8px] bg-accent px-3 py-1.5 text-[13px] font-medium text-accent-ink hover:bg-accent-hover disabled:opacity-60 transition-colors"
+            className="inline-flex min-h-[32px] items-center gap-1.5 rounded-[6px] bg-[var(--btn-primary-bg)] px-3 py-1 text-[12px] font-medium text-[var(--btn-primary-ink)] hover:bg-[var(--btn-primary-hover)] disabled:opacity-60 transition-colors"
           >
-            <Play className="h-3.5 w-3.5 fill-current" strokeWidth={1.5} aria-hidden="true" />
-            {bursting ? 'Firing live burst...' : 'Replay demo burst'}
+            <Play className="h-3 w-3 fill-current" strokeWidth={1.5} aria-hidden="true" />
+            {bursting ? 'Running burst...' : 'Replay burst'}
           </button>
         </div>
       </div>
@@ -432,8 +432,8 @@ export function RoutingTopologyCanvas({
           aria-label="Live request routing topology from client through Caddy, Guardrail, Cache, Router, LLM providers, and Postgres trace store"
         >
           <defs>
-            <pattern id="kv-grid" width="28" height="28" patternUnits="userSpaceOnUse">
-              <path d="M 28 0 L 0 0 0 28" fill="none" stroke="var(--border-subtle)" strokeOpacity="0.45" strokeWidth="1" />
+            <pattern id="kv-grid" width="20" height="20" patternUnits="userSpaceOnUse">
+              <circle cx="1" cy="1" r="0.8" fill="var(--border-default)" fillOpacity="0.55" />
             </pattern>
           </defs>
           <rect x="0" y="0" width="1120" height="300" fill="url(#kv-grid)" />
@@ -460,7 +460,7 @@ export function RoutingTopologyCanvas({
                   y={n.y}
                   width={n.w}
                   height={n.h}
-                  rx="10"
+                  rx="6"
                   fill="var(--bg-surface)"
                   stroke={flash ?? 'var(--border-default)'}
                   strokeWidth={flash ? 2 : 1}
@@ -485,7 +485,7 @@ export function RoutingTopologyCanvas({
                   y={n.y}
                   width={n.w}
                   height={n.h}
-                  rx="8"
+                  rx="6"
                   fill="var(--bg-surface)"
                   stroke={flash ?? 'var(--border-default)'}
                   strokeWidth={flash ? 2 : 1}
@@ -521,7 +521,7 @@ export function RoutingTopologyCanvas({
         <span className="font-mono text-[11px] text-muted shrink-0">stream:</span>
         {recentEvents.length === 0 ? (
           <span className="text-[12px] text-muted">
-            Waiting for live traffic — press Replay demo burst to send live requests across configured providers through :8000
+            Waiting for live traffic — press Replay demo burst to send live requests across configured providers
           </span>
         ) : (
           <div className="flex items-center gap-2">

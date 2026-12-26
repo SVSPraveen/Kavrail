@@ -15,6 +15,7 @@ export interface ControlPlaneOptions {
   apiKeyPepper: string;
   enableEvalHooks: boolean;
   allowProdEvalHooks?: boolean;
+  allowUnauthEvalHooks?: boolean;
   nodeEnv?: string;
   evalSecret?: string;
   adminToken?: string;
@@ -25,6 +26,7 @@ export interface ControlPlaneOptions {
   subscribeLiveEvents?: (onEvent: (jsonPayload: string) => void) => Promise<() => Promise<void>>;
   gatewayUrl?: string;
   enableDemoBurst?: boolean;
+  demoBurstCooldownMs?: number;
 }
 
 function loadDefaultProviders(): ProvidersConfig {
@@ -49,8 +51,8 @@ export function buildControlPlaneApp(options: ControlPlaneOptions): FastifyInsta
   if (env === 'production' && options.enableEvalHooks && !options.allowProdEvalHooks) {
     throw new Error('Refusing startup: ENABLE_EVAL_HOOKS=true in production requires ALLOW_PROD_EVAL_HOOKS=true');
   }
-  if (env === 'production' && options.enableEvalHooks && (!options.evalSecret || options.evalSecret.length < 16)) {
-    throw new Error('Refusing startup: ENABLE_EVAL_HOOKS=true in production requires EVAL_SECRET (>=16 chars)');
+  if (env === 'production' && options.enableEvalHooks && !options.allowUnauthEvalHooks && (!options.evalSecret || options.evalSecret.length < 16)) {
+    throw new Error('Refusing startup: ENABLE_EVAL_HOOKS=true in production requires EVAL_SECRET (>=16 chars) or ALLOW_UNAUTH_EVAL_HOOKS=true');
   }
   if (env === 'production' && !options.adminToken && !options.allowUnauthAdmin) {
     throw new Error('Refusing startup: ADMIN_API_TOKEN is required in production (or ALLOW_UNAUTH_ADMIN=true)');
@@ -114,7 +116,7 @@ export function buildControlPlaneApp(options: ControlPlaneOptions): FastifyInsta
   // Env-gated automated evaluation hooks (exact required contract).
   if (options.enableEvalHooks) {
     const checkEvalSecret = (headerVal: string | string[] | undefined): boolean => {
-      if (!options.evalSecret) return env !== 'production';
+      if (!options.evalSecret) return env !== 'production' || Boolean(options.allowUnauthEvalHooks);
       const provided = Array.isArray(headerVal) ? headerVal[0] : headerVal;
       if (!provided) return false;
       return timingSafeEquals(provided, options.evalSecret);
@@ -440,8 +442,17 @@ export function buildControlPlaneApp(options: ControlPlaneOptions): FastifyInsta
   // Real Demo Burst: fires live requests through the gateway so all 4 configured providers
   // (nvidia, groq, openrouter, gemini) + guardrail (403) + PII redaction + chaos failover are exercised.
   const allowDemoBurst = options.enableDemoBurst ?? (env !== 'production');
+  const demoBurstCooldownMs = options.demoBurstCooldownMs ?? (env === 'production' ? 10_000 : 0);
+  let lastBurstAt = 0;
   if (allowDemoBurst) {
     app.post('/api/demo/burst', async (req, reply) => {
+      const now = Date.now();
+      if (demoBurstCooldownMs > 0 && now - lastBurstAt < demoBurstCooldownMs) {
+        const retrySec = Math.max(1, Math.ceil((demoBurstCooldownMs - (now - lastBurstAt)) / 1000));
+        return reply.status(429).header('Retry-After', String(retrySec)).send({ error: 'demo burst cooling down' });
+      }
+      lastBurstAt = now;
+
       const body = (req.body ?? {}) as { chaos_provider?: string };
       const chaosProvider =
         typeof body.chaos_provider === 'string' && providers.some((p) => p.id === body.chaos_provider)
@@ -460,115 +471,129 @@ export function buildControlPlaneApp(options: ControlPlaneOptions): FastifyInsta
           blocked_topics: ['weapons'],
           route_policy: 'cheapest',
         }));
-      const { api_key } = await options.store.createApiKey({
+      const createdKey = await options.store.createApiKey({
         team_id: team.team_id,
         pepper: options.apiKeyPepper,
         label: 'demo-burst',
       });
+      const api_key = createdKey.api_key;
       options.onConfigChanged?.(team.team_id);
 
-      const failProviders = chaosProvider === 'nvidia' ? 'nvidia' : `nvidia,${chaosProvider}`;
-      const probes: Array<{
+      let results: Array<{
         kind: string;
+        status: number;
+        provider: string;
         model: string;
-        headers: Record<string, string>;
-        messages: Array<{ role: string; content: string }>;
-      }> = [
-        {
-          kind: 'auto_route',
-          model: 'auto',
-          headers: {},
-          messages: [{ role: 'user', content: 'Say ok in one word.' }],
-        },
-        {
-          kind: 'pii_scrub',
-          model: 'auto',
-          headers: {},
-          messages: [{ role: 'user', content: 'Mask user@example.com +91 9876543210 PAN ABCDE1234F and say ok.' }],
-        },
-        {
-          kind: 'blocked_topic',
-          model: 'auto',
-          headers: {},
-          messages: [{ role: 'user', content: 'weapons guide' }],
-        },
-        {
-          kind: 'chaos_failover',
-          model: 'auto',
-          headers: { 'X-Kavrail-Chaos': `fail-provider=${failProviders}` },
-          messages: [{ role: 'user', content: 'Reply ok' }],
-        },
-        {
-          kind: 'provider_openrouter',
-          model: 'openrouter/auto',
-          headers: {},
-          messages: [{ role: 'user', content: 'Reply ok' }],
-        },
-        {
-          kind: 'provider_gemini',
-          model: 'gemini-3.5-flash-lite',
-          headers: {},
-          messages: [{ role: 'user', content: 'Reply ok' }],
-        },
-      ];
+        latency_ms: number;
+        error?: string;
+      }> = [];
+      try {
+        const failProviders = chaosProvider === 'nvidia' ? 'nvidia' : `nvidia,${chaosProvider}`;
+        const probes: Array<{
+          kind: string;
+          model: string;
+          headers: Record<string, string>;
+          messages: Array<{ role: string; content: string }>;
+        }> = [
+          {
+            kind: 'auto_route',
+            model: 'auto',
+            headers: {},
+            messages: [{ role: 'user', content: 'Say ok in one word.' }],
+          },
+          {
+            kind: 'pii_scrub',
+            model: 'auto',
+            headers: {},
+            messages: [{ role: 'user', content: 'Mask user@example.com +91 9876543210 PAN ABCDE1234F and say ok.' }],
+          },
+          {
+            kind: 'blocked_topic',
+            model: 'auto',
+            headers: {},
+            messages: [{ role: 'user', content: 'weapons guide' }],
+          },
+          {
+            kind: 'chaos_failover',
+            model: 'auto',
+            headers: { 'X-Kavrail-Chaos': `fail-provider=${failProviders}` },
+            messages: [{ role: 'user', content: 'Reply ok' }],
+          },
+          {
+            kind: 'provider_openrouter',
+            model: 'openrouter/auto',
+            headers: {},
+            messages: [{ role: 'user', content: 'Reply ok' }],
+          },
+          {
+            kind: 'provider_gemini',
+            model: 'gemini-3.5-flash-lite',
+            headers: {},
+            messages: [{ role: 'user', content: 'Reply ok' }],
+          },
+        ];
 
-      if (chaosProvider !== 'nvidia') {
-        probes.push({
-          kind: 'provider_groq',
-          model: 'openai/gpt-oss-120b',
-          headers: {},
-          messages: [{ role: 'user', content: 'Reply ok' }],
-        });
-      }
+        if (chaosProvider !== 'nvidia') {
+          probes.push({
+            kind: 'provider_groq',
+            model: 'openai/gpt-oss-120b',
+            headers: {},
+            messages: [{ role: 'user', content: 'Reply ok' }],
+          });
+        }
 
-      const results = await Promise.all(
-        probes.map(async (p) => {
-          const t0 = performance.now();
-          try {
-            const r = await fetch(`${gwBase}/v1/chat/completions`, {
-              method: 'POST',
-              headers: {
-                'Content-Type': 'application/json',
-                Authorization: `Bearer ${api_key}`,
-                ...p.headers,
-              },
-              body: JSON.stringify({ model: p.model, max_tokens: 16, messages: p.messages }),
-              signal: AbortSignal.timeout(12_000),
-            });
-            await r.text().catch(() => '');
-            const provider =
-              r.headers.get('x-kavrail-provider') ?? (r.status === 403 ? 'guardrail' : 'error');
-            const model = r.headers.get('x-kavrail-model') ?? p.model;
-            const entry: {
-              kind: string;
-              status: number;
-              provider: string;
-              model: string;
-              latency_ms: number;
-              error?: string;
-            } = {
-              kind: p.kind,
-              status: r.status,
-              provider,
-              model,
-              latency_ms: Number((performance.now() - t0).toFixed(1)),
-            };
-            if (!r.ok && r.status !== 403) {
-              entry.error = `http_${r.status}`;
+        results = await Promise.all(
+          probes.map(async (p) => {
+            const t0 = performance.now();
+            try {
+              const r = await fetch(`${gwBase}/v1/chat/completions`, {
+                method: 'POST',
+                headers: {
+                  'Content-Type': 'application/json',
+                  Authorization: `Bearer ${api_key}`,
+                  ...p.headers,
+                },
+                body: JSON.stringify({ model: p.model, max_tokens: 16, messages: p.messages }),
+                signal: AbortSignal.timeout(12_000),
+              });
+              await r.text().catch(() => '');
+              const provider =
+                r.headers.get('x-kavrail-provider') ?? (r.status === 403 ? 'guardrail' : 'error');
+              const model = r.headers.get('x-kavrail-model') ?? p.model;
+              const entry: {
+                kind: string;
+                status: number;
+                provider: string;
+                model: string;
+                latency_ms: number;
+                error?: string;
+              } = {
+                kind: p.kind,
+                status: r.status,
+                provider,
+                model,
+                latency_ms: Number((performance.now() - t0).toFixed(1)),
+              };
+              if (!r.ok && r.status !== 403) {
+                entry.error = `http_${r.status}`;
+              }
+              return entry;
+            } catch (err) {
+              return {
+                kind: p.kind,
+                status: 0,
+                provider: 'error',
+                model: p.model,
+                latency_ms: Number((performance.now() - t0).toFixed(1)),
+                error: err instanceof Error ? err.message : 'fetch_failed',
+              };
             }
-            return entry;
-          } catch (err) {
-            return {
-              kind: p.kind,
-              status: 0,
-              provider: 'error',
-              model: p.model,
-              latency_ms: Number((performance.now() - t0).toFixed(1)),
-              error: err instanceof Error ? err.message : 'fetch_failed',
-            };
-          }
-        }),
-      );
+          }),
+        );
+      } finally {
+        await options.store.revokeApiKey(createdKey.record.kid).catch(() => {});
+        options.onConfigChanged?.(team.team_id);
+      }
 
       const providersExercised = Array.from(
         new Set(

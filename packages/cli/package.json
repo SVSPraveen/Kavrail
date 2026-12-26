@@ -1,6 +1,6 @@
 {
   "name": "kavrail-cli",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "module",
   "description": "Kavrail agent-native CLI: 30s demo, MCP rug-pull pinning, loop breaker, live schema docs, and self-MCP server",
   "homepage": "https://github.com/SVSPraveen/Kavrail",

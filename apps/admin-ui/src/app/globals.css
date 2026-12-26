@@ -3,43 +3,46 @@
 @tailwind utilities;
 
 :root {
-  /* True neutral graphite ramp (zero blue/purple cast) */
-  --bg-canvas: #0C0D0F;
-  --bg-surface: #131518;
-  --bg-elevated: #1B1E23;
-  --bg-inset: #090A0C;
+  /* Matte carbon neutral ramp (zero blue/purple cast) */
+  --bg-canvas: #09090B;
+  --bg-surface: #111113;
+  --bg-elevated: #18181B;
+  --bg-inset: #050506;
 
-  --border-subtle: rgba(255, 255, 255, 0.07);
-  --border-default: rgba(255, 255, 255, 0.13);
-  --border-focus: #22C55E;
+  --border-subtle: rgba(255, 255, 255, 0.08);
+  --border-default: rgba(255, 255, 255, 0.14);
+  --border-focus: #FAFAFA;
 
-  --text-primary: #F4F5F6;
-  --text-secondary: #B8BEC8;
-  --text-muted: #848C98;
+  --text-primary: #FAFAFA;
+  --text-secondary: #A1A1AA;
+  --text-muted: #71717A;
 
-  /* Single restrained accent */
+  /* Surgical live-signal accent; primary buttons stay calm off-white */
   --accent: #22C55E;
   --accent-hover: #16A34A;
   --accent-ink: #052210;
-  --accent-soft: rgba(34, 197, 94, 0.10);
+  --accent-soft: rgba(34, 197, 94, 0.09);
+  --btn-primary-bg: #FAFAFA;
+  --btn-primary-hover: #E4E4E7;
+  --btn-primary-ink: #09090B;
 
   --status-ok: #22C55E;
   --status-warn: #E5A00D;
-  --status-warn-soft: rgba(229, 160, 13, 0.11);
+  --status-warn-soft: rgba(229, 160, 13, 0.10);
   --status-err: #E5484D;
-  --status-err-text: #FF7B7F;
-  --status-err-soft: rgba(229, 72, 77, 0.12);
-  --status-info: #4DA6FF;
-  --status-info-soft: rgba(77, 166, 255, 0.11);
+  --status-err-text: #FF8A8E;
+  --status-err-soft: rgba(229, 72, 77, 0.11);
+  --status-info: #60A5FA;
+  --status-info-soft: rgba(96, 165, 250, 0.10);
 
   --chart-1: #22C55E;
-  --chart-2: #848C98;
-  --chart-3: #4DA6FF;
+  --chart-2: #71717A;
+  --chart-3: #60A5FA;
   --chart-4: #E5A00D;
 
-  --radius-control: 8px;
-  --radius-card: 12px;
-  --radius-panel: 16px;
+  --radius-control: 6px;
+  --radius-card: 8px;
+  --radius-panel: 10px;
 
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --dur-fast: 140ms;

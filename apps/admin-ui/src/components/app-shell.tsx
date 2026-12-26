@@ -107,7 +107,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             setMobileOpen(false);
             setPaletteOpen(true);
           }}
-          className="mb-4 flex h-[34px] w-full items-center justify-between rounded-[8px] border border-border-subtle bg-inset px-2.5 text-[12px] text-muted hover:border-border-default hover:text-secondary transition-colors"
+          className="mb-4 flex h-[32px] w-full items-center justify-between rounded-[6px] border border-border-subtle bg-canvas px-2.5 text-[12px] text-muted hover:border-border-default hover:text-secondary transition-colors"
         >
           <span className="flex items-center gap-2">
             <Search className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
@@ -133,15 +133,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                       href={href}
                       aria-current={active ? 'page' : undefined}
                       onClick={() => setMobileOpen(false)}
-                      className={`relative flex h-[34px] items-center gap-2.5 rounded-[8px] px-2.5 text-[13px] transition-colors ${
+                      className={`relative flex h-[32px] items-center gap-2.5 rounded-[6px] px-2.5 text-[13px] transition-colors ${
                         active ? 'text-primary font-medium' : 'text-secondary hover:bg-elevated hover:text-primary'
                       }`}
                     >
                       {active ? (
                         <motion.span
                           layoutId="nav-active"
-                          transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
-                          className="absolute inset-0 rounded-[8px] border border-border-subtle bg-accent-soft"
+                          transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+                          className="absolute inset-0 rounded-[6px] border border-border-subtle bg-elevated"
                           aria-hidden="true"
                         />
                       ) : null}
@@ -164,7 +164,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </div>
 
       <div className="border-t border-border-subtle pt-4 px-2 space-y-1 text-[11px] text-muted">
-        <div className="font-mono text-secondary">Apache-2.0 · :8000</div>
+        <div className="font-mono text-secondary">Apache-2.0</div>
         <a
           href="https://github.com/SVSPraveen/Kavrail"
           target="_blank"
@@ -222,22 +222,21 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               </button>
             </header>
 
-            <div className="hidden lg:flex sticky top-0 z-30 h-11 items-center justify-between border-b border-border-subtle bg-canvas/95 px-8 text-[12px]">
+            <div className="hidden lg:flex sticky top-0 z-30 h-10 items-center justify-between border-b border-border-subtle bg-canvas/95 px-6 text-[12px]">
               <div className="flex items-center gap-2 font-mono text-muted">
                 <span className="text-secondary">kavrail</span>
                 <span>/</span>
                 <span className="text-primary">{activeLabel.toLowerCase()}</span>
               </div>
-              <div className="flex items-center gap-4 font-mono text-[11px] text-muted">
-                <span className="inline-flex items-center gap-1.5">
+              <div className="flex items-center gap-3 font-mono text-[11px] text-muted">
+                <span className="inline-flex items-center gap-1.5 text-secondary">
                   <span className="h-1.5 w-1.5 rounded-full bg-accent" aria-hidden="true" />
-                  origin :8000
+                  edge live
                 </span>
-                <span>compat: tomato</span>
                 <button
                   type="button"
                   onClick={() => setPaletteOpen(true)}
-                  className="rounded-[4px] border border-border-subtle bg-surface px-1.5 py-0.5 text-secondary hover:text-primary transition-colors"
+                  className="rounded-[4px] border border-border-subtle bg-surface px-1.5 py-0.5 text-secondary hover:border-border-default hover:text-primary transition-colors"
                 >
                   Ctrl+K
                 </button>

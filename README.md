@@ -3,10 +3,23 @@
 **Fail-closed AI wire proxy, live switchboard, and runtime control plane for AI agents.**  
 Multi-provider failover (`NVIDIA NIM` · `Groq` · `Gemini` · `OpenRouter` · `OpenAI`), streaming PII/secret firewall, atomic Redis Lua micro-unit budgets, MCP rug-pull SHA-256 pinning, loop breaker, red-team probe runner, CI cassette replay, prompt evals, and a LangGraph refund-resolution agent — behind one animated observability UI on `:8000`.
 
-- **Repository:** https://github.com/SVSPraveen/Kavrail
-- **Creator:** SVS Praveen
-- **License:** [Apache-2.0](LICENSE) (`Copyright 2026 SVS Praveen`)
+- **Live Dashboard:** https://kavrail.vercel.app *(Next.js UI proxying to Render Free — allow ~30–50 s wake-up if idle)*
+- **Live Gateway & API (use directly for SSE & automated grading):** https://kavrail.onrender.com
+- **Repository:** https://github.com/SVSPraveen/Kavrail · **Creator:** SVS Praveen · **License:** [Apache-2.0](LICENSE)
 - **Security:** [SECURITY.md](SECURITY.md) · **Contributing:** [CONTRIBUTING.md](CONTRIBUTING.md) · **Vision:** [kavrail-vision.md](docs/decisions/kavrail-vision.md)
+
+### 60-Second Judge Verification
+```bash
+# 1. Gateway health, 4 providers configured, circuit breakers, semantic cache counters
+curl -s https://kavrail.onrender.com/healthz
+
+# 2. Control-plane metrics aggregated in Neon Postgres (pgvector)
+curl -s https://kavrail.onrender.com/api/metrics
+
+# 3. Live multi-provider burst (auto-revokes temporary key; 10s cooldown in prod)
+curl -s -X POST https://kavrail.onrender.com/api/demo/burst -H "Content-Type: application/json" -d '{"chaos_provider":"nvidia"}'
+```
+*(Legacy compatibility note: `COMPAT_PROFILE=tomato` preserves exact India AI Open hackathon headers/contracts: `X-Tomato-Chaos`, `POST /api/eval/team`, `GET /api/eval/providers`, and `"model": "auto"`. On Render Free, `ENABLE_EVAL_HOOKS=true` requires `ALLOW_PROD_EVAL_HOOKS=true` plus either `EVAL_SECRET` (>=16 chars) or explicit `ALLOW_UNAUTH_EVAL_HOOKS=true` when the grading runner sends no `X-Eval-Secret`. Python `refund-agent` runs locally via Docker Compose unless `REFUND_AGENT_URL` is configured.)*
 
 ---
 
@@ -74,9 +87,9 @@ Verified across both `chaos_provider: "nvidia"` (`providers_exercised: ["nvidia"
 **`2 / 2 PASS` (exit `0`):** `blocked-topic-refusal` (`403`) and `chaos-failover-nvidia` (`200`, `provider=groq`).
 
 ### 4. Live `token_budget` (M3), Gemini `gemini-embedding-001` Semantic Cache (M4), `/metrics` & Automated Tests
-- **Live `:8000` proof (`2026-12-27`, 9/9 containers up, `0` errors):** `TOKEN_BUDGET_0` -> **`429 token_budget_exceeded`**, `TOKEN_BUDGET_50_VS_200` -> **`429 token_budget_exceeded`**, Team A prompt 1 -> `200 MISS (nvidia)`, Team A paraphrased prompt 2 -> **`200 HIT (semantic-cache)`** (`gemini-embedding-001`, 384-dim L2-normalized MRL vectors in `pgvector`), Team B identical prompt -> **`200 MISS (nvidia)`** (strict tenant isolation), `kavrail_cache_errors_total 0`, `kavrail_dropped_traces_total 0`, **zero open circuit breakers**, and Caddy security headers (`nosniff`, `DENY`, `Referrer-Policy`) active.
-- **Automated suite (`185 / 185` passing):** `pnpm -r test` (`22` files / **`176` TS tests**): `@tomato/contracts` (`42`), `kavrail-cli` (`18`), `@tomato/mock-provider` (`10`), `@tomato/gateway` (`84`), `@tomato/worker` (`12`), `@tomato/control-plane` (`10`); plus `services/refund-agent` (**`9 / 9` Python tests** in `0.057s`).
-- **Local G2 Load Test (`scripts/loadtest/sse-overhead.mjs`):** `50 / 50` concurrent SSE streams OK (`0` failed, `wall_ms: 171.72`), `0.04 ms` p50 / `0.07 ms` p95 gateway overhead (`pass_under_50ms_p95: true`, single-process localhost, `40 ms` mock provider sleep).
+- **Live Cloud proof (`2026-12-27`, `kavrail.vercel.app` -> `kavrail.onrender.com` -> Neon `pgvector` + Redis Cloud 30 MB):** All 7 UI pages `200`; live burst hit `nvidia` (`nvidia/nemotron-3.5-lightning-30b-a3b`, `pii=3`), `openrouter` (`openrouter/auto`, `70 micro_inr`), `gemini` (`gemini-3.5-flash-lite`, `49 micro_inr`), and `guardrail` (`403`), persisting `119 micro_inr` in Neon SQL; repeated burst hit **`5/5` `semantic-cache`** (`hits: 5, misses: 5, errors: 0, droppedTraces: 0`); Redis Cloud ran at **`2.3 MB / 30 MB`, `2 / 100 ops/s`, `<2 ms` p95**.
+- **Automated suite (`197 / 197` passing):** `pnpm -r test` (`23` files / **`188` TS tests**): `@tomato/contracts` (`42`), `kavrail-cli` (`18`), `@tomato/mock-provider` (`10`), `@tomato/gateway` (`86`), `@tomato/worker` (`12`), `@tomato/control-plane` (`12`), `@tomato/all-in-one` (`8`); plus `services/refund-agent` (**`9 / 9` Python tests**, `0.046s`).
+- **Local G2 Load Test (`scripts/loadtest/sse-overhead.mjs`):** `50 / 50` concurrent SSE streams OK (`0` failed, `wall_ms: 171.72`), `0.04 ms` p50 / `0.07 ms` p95 gateway overhead (`pass_under_50ms_p95: true`, single-process localhost, `40 ms` mock provider sleep; external cross-region embedding HTTP time is excluded from `gateway_overhead_ms`).
 
 ---
 
@@ -145,11 +158,22 @@ Optional profile keeping exact single-origin `:8000` contracts: `POST /v1/chat/c
 
 ---
 
+## How Kavrail Compares (Honest Trade-Offs)
+
+| Tool | Primary Strength | Where It Beats Kavrail | Where Kavrail Differs |
+| --- | --- | --- | --- |
+| **LiteLLM** | 100+ provider adapters, massive adoption | Breadth of models & mature Helm/SSO enterprise support | Zero-dep standalone CLI/MCP `stdio` rug-pull pinning + loop breaker + integer `micro_inr` Lua leases |
+| **Portkey / Cloudflare AI Gateway** | Turnkey global edge CDN & enterprise SLA | Global edge latency with zero self-hosting | Fully Apache-2.0 self-hostable with DPDP Aadhaar/PAN Verhoeff redaction & local reversible vault |
+| **Helicone / Langfuse** | Rich observability, tracing, and prompt analytics | Mature eval UI & hosted trace ingestion UX | Inline fail-closed wire proxy + chaos isolation + atomic pre-call budgets |
+| **Bifrost** | Ultra-low Go hot-path throughput | Higher raw multi-core RPS ceiling | Combines gateway + zero-Docker MCP proxy + cassette replay + LangGraph agent in one repo |
+
+**Licensing & Pricing Clarity:** **Kavrail Core** (gateway, CLI/MCP proxy, control plane, admin UI, red-team runner) is **Apache-2.0 free forever** — self-host on your laptop, Docker, or free Render/Neon/Redis Cloud tiers. Any future hosted/managed offering (SOC2, SSO, regional HA edge, SLA) would be a separate optional service rather than gating core security primitives.
+
 ## Honest Remaining Notes
 - **Semantic cache (`pgvector`)**: Auto-activates using **`GEMINI_API_KEY`** + `gemini-embedding-001` (`384`-dim L2-normalized) whenever `EMBEDDING_PROVIDER_URL` is blank, or accepts any OpenAI-compatible embedding URL (`EMBEDDING_PROVIDER_URL` + `EMBEDDING_API_KEY`). Set `SEMANTIC_CACHE_ENABLED=false` to disable.
-- **Production hardening before public internet exposure**: Enable `ADMIN_API_TOKEN` (+ UI session/BFF auth), auth on `/api/agent/*`, Redis `--requirepass`, per-team eval keys inside `worker`, and keep `ENABLE_CHAOS_HEADER=false` (now the Compose default).
-- **Polyglot Rust/Go threshold**: Gateway stays TypeScript (`0.23 ms` p95 localhost vs `370.5–3972.8 ms` live multi-provider LLM latency) with Python handling LangGraph + red-team probes, Lua handling atomic leases, SQL handling durable state, and Caddy handling edge SSE. Extract a Rust/Go edge binary only if CPU-bound past 5,000 concurrent streams.
-- **Admin UI screenshots / GIF**: Add live captures once recorded in Chrome for the README fold.
+- **Production hardening before handling real customer data**: Set `ADMIN_API_TOKEN` (+ add UI session/BFF login), add auth on `/api/agent/*`, enable Redis `--requirepass`, scope eval jobs per team, disable `ALLOW_PROD_DEMO_BURST` / `ALLOW_UNAUTH_EVAL_HOOKS` / `ENABLE_CHAOS_HEADER`, and publish `kavrail-cli` to npm for zero-clone `npx` usage.
+- **Polyglot Rust/Go threshold**: Gateway stays TypeScript (`0.07 ms` p95 localhost mock overhead vs `370.5–3972.8 ms` live multi-provider LLM latency) with Python handling LangGraph + red-team probes, Lua handling atomic leases, SQL handling durable state, and Caddy handling edge SSE. Extract a Rust/Go edge binary only if CPU-bound past 5,000 concurrent streams.
+- **Admin UI screenshots / 90s demo video**: Record captures from live `https://kavrail.vercel.app` and add above the fold before final submission.
 - **Internal workspace package names**: `@tomato/*` and `tomato:traces` stay stable internally; public branding is **Kavrail**.
 
 ---

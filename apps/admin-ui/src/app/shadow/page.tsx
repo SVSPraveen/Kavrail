@@ -97,14 +97,14 @@ export default function ShadowPage() {
           action={
             <Link
               href="/teams"
-              className="inline-flex min-h-[36px] items-center rounded-[8px] bg-accent px-4 py-1.5 text-[13px] font-medium text-accent-ink hover:bg-accent-hover transition-colors"
+              className="inline-flex min-h-[36px] items-center rounded-[8px] bg-[var(--btn-primary-bg)] px-4 py-1.5 text-[12px] font-medium text-[var(--btn-primary-ink)] hover:bg-[var(--btn-primary-hover)] transition-colors"
             >
               Configure team shadow
             </Link>
           }
         />
       ) : (
-        <div className="overflow-x-auto rounded-[12px] border border-border-subtle bg-surface">
+        <div className="overflow-x-auto rounded-[8px] border border-border-subtle bg-surface">
           <table className="w-full text-left text-[13px]">
             <thead className="bg-inset text-muted border-b border-border-subtle">
               <tr>

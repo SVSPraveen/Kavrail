@@ -309,4 +309,121 @@ describe('Gateway M4/M5 integration', () => {
       await app.close();
     }
   });
+
+  it('bypasses semantic cache when X-Tomato-Chaos header targets a provider', async () => {
+    const fastUrl = await startHttp((_req, res) => {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({
+        id: 'fast_1',
+        object: 'chat.completion',
+        choices: [{ index: 0, message: { role: 'assistant', content: 'from-fast' }, finish_reason: 'stop' }],
+        usage: { prompt_tokens: 5, completion_tokens: 2, total_tokens: 7 },
+      }));
+    });
+    const qualUrl = await startHttp((_req, res) => {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({
+        id: 'qual_1',
+        object: 'chat.completion',
+        choices: [{ index: 0, message: { role: 'assistant', content: 'from-quality' }, finish_reason: 'stop' }],
+        usage: { prompt_tokens: 5, completion_tokens: 2, total_tokens: 7 },
+      }));
+    });
+    const keyStore = new InMemoryKeyStore();
+    keyStore.add({ kid: 'm4kid', keyHmac: VALID_HMAC, teamId: 'team-chaos-cache', revokedAt: null });
+    const tracePublisher = new InMemoryTracePublisher();
+    const semanticCache = new SemanticCacheService({
+      store: new InMemorySemanticCacheStore(),
+      embedder: { async embed() { return [1, 0, 0, 0]; } },
+      embeddingDim: 4,
+      similarityThreshold: 0.9,
+      ttlSeconds: 300,
+    });
+    const app = buildGatewayApp({
+      keyStore,
+      apiKeyPepper: PEPPER,
+      router: new Router({ providers: loadProviders({ 'mock-fast': fastUrl, 'mock-quality': qualUrl }) }),
+      breaker: new CircuitBreaker(),
+      enableChaosHeader: true,
+      semanticCache,
+      tracePublisher,
+    });
+    const addr = await app.listen({ port: 0, host: '127.0.0.1' });
+    try {
+      const payload = JSON.stringify({ model: 'auto', messages: [{ role: 'user', content: 'hello chaos' }] });
+      const first = await fetch(`${addr}/v1/chat/completions`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${VALID_KEY}` },
+        body: payload,
+      });
+      expect(first.status).toBe(200);
+      expect(first.headers.get('x-kavrail-provider')).toBe('mock-fast');
+
+      const second = await fetch(`${addr}/v1/chat/completions`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${VALID_KEY}`,
+          'X-Tomato-Chaos': 'fail-provider=mock-fast',
+        },
+        body: payload,
+      });
+      expect(second.status).toBe(200);
+      expect(second.headers.get('x-kavrail-provider')).toBe('mock-quality');
+      expect(second.headers.get('x-kavrail-cache')).not.toBe('HIT');
+      expect(tracePublisher.events.at(-1)?.chaos_injected).toBe(true);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('excludes external semantic-cache embedding latency from gateway_overhead_ms', async () => {
+    const keyStore = new InMemoryKeyStore();
+    keyStore.add({ kid: 'm4kid', keyHmac: VALID_HMAC, teamId: 'team-oh', revokedAt: null });
+    const tracePublisher = new InMemoryTracePublisher();
+    const semanticCache = new SemanticCacheService({
+      store: new InMemorySemanticCacheStore(),
+      embedder: {
+        async embed() {
+          await new Promise((r) => setTimeout(r, 80));
+          return [1, 0, 0, 0];
+        },
+      },
+      embeddingDim: 4,
+      similarityThreshold: 0.9,
+      ttlSeconds: 300,
+    });
+    const fastUrl = await startHttp((_req, res) => {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({
+        id: 'oh_1',
+        object: 'chat.completion',
+        choices: [{ index: 0, message: { role: 'assistant', content: 'ok' }, finish_reason: 'stop' }],
+        usage: { prompt_tokens: 4, completion_tokens: 1, total_tokens: 5 },
+      }));
+    });
+    const app = buildGatewayApp({
+      keyStore,
+      apiKeyPepper: PEPPER,
+      router: new Router({ providers: loadProviders({ 'mock-fast': fastUrl }) }),
+      breaker: new CircuitBreaker(),
+      enableChaosHeader: false,
+      semanticCache,
+      tracePublisher,
+    });
+    const addr = await app.listen({ port: 0, host: '127.0.0.1' });
+    try {
+      const res = await fetch(`${addr}/v1/chat/completions`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${VALID_KEY}` },
+        body: JSON.stringify({ model: 'auto', messages: [{ role: 'user', content: 'measure overhead' }] }),
+      });
+      expect(res.status).toBe(200);
+      const evt = tracePublisher.events.at(-1);
+      expect(evt?.total_latency_ms).toBeGreaterThanOrEqual(70);
+      expect(evt?.gateway_overhead_ms).toBeLessThan(50);
+    } finally {
+      await app.close();
+    }
+  });
 });

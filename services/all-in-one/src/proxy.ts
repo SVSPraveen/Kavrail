@@ -29,6 +29,10 @@ export interface EdgeProxyOptions {
   maxBodyBytes?: number;
 }
 
+export function parseEnvBool(raw: string | undefined): boolean {
+  return raw?.trim().toLowerCase() === 'true';
+}
+
 export function validateOptionalHttpUrl(raw: string | undefined): string | undefined {
   const trimmed = raw?.trim();
   if (!trimmed) return undefined;

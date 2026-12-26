@@ -13,7 +13,7 @@ import { PgControlPlaneStore } from '@tomato/control-plane/store';
 import { TraceConsumer } from '@tomato/worker/trace-consumer';
 import { EvalJobConsumer } from '@tomato/worker/eval-consumer';
 import { createPgEvalRepo, PgTraceRepository } from '@tomato/worker/pg-repo';
-import { createEdgeProxyServer, validateOptionalHttpUrl } from './proxy.js';
+import { createEdgeProxyServer, parseEnvBool, validateOptionalHttpUrl } from './proxy.js';
 
 const PORT = Number(process.env.PORT) || 10000;
 const HOST = '0.0.0.0';
@@ -25,16 +25,17 @@ const CACHE_SIMILARITY_THRESHOLD = Number(process.env.CACHE_SIMILARITY_THRESHOLD
 const CACHE_TTL_SECONDS = Number(process.env.CACHE_TTL_SECONDS) || 300;
 const ENABLE_CHAOS_HEADER =
   NODE_ENV === 'production'
-    ? process.env.ENABLE_CHAOS_HEADER === 'true'
-    : process.env.ENABLE_CHAOS_HEADER !== 'false';
-const ENABLE_EVAL_HOOKS = process.env.ENABLE_EVAL_HOOKS === 'true';
-const ALLOW_PROD_EVAL_HOOKS = process.env.ALLOW_PROD_EVAL_HOOKS === 'true';
+    ? parseEnvBool(process.env.ENABLE_CHAOS_HEADER)
+    : process.env.ENABLE_CHAOS_HEADER?.trim().toLowerCase() !== 'false';
+const ENABLE_EVAL_HOOKS = parseEnvBool(process.env.ENABLE_EVAL_HOOKS);
+const ALLOW_PROD_EVAL_HOOKS = parseEnvBool(process.env.ALLOW_PROD_EVAL_HOOKS);
+const ALLOW_UNAUTH_EVAL_HOOKS = parseEnvBool(process.env.ALLOW_UNAUTH_EVAL_HOOKS);
 const EVAL_SECRET = process.env.EVAL_SECRET || undefined;
 const ADMIN_API_TOKEN = process.env.ADMIN_API_TOKEN || undefined;
-const ALLOW_UNAUTH_ADMIN = process.env.ALLOW_UNAUTH_ADMIN === 'true';
-const ALLOW_PROD_DEMO_BURST = process.env.ALLOW_PROD_DEMO_BURST === 'true';
+const ALLOW_UNAUTH_ADMIN = parseEnvBool(process.env.ALLOW_UNAUTH_ADMIN);
+const ALLOW_PROD_DEMO_BURST = parseEnvBool(process.env.ALLOW_PROD_DEMO_BURST);
 const EVAL_API_KEY = process.env.EVAL_API_KEY ?? '';
-const AUTO_MIGRATE = process.env.AUTO_MIGRATE === 'true';
+const AUTO_MIGRATE = parseEnvBool(process.env.AUTO_MIGRATE);
 const REFUND_AGENT_URL = validateOptionalHttpUrl(process.env.REFUND_AGENT_URL);
 const INVALIDATE_CHANNEL = 'kavrail:config:invalidate';
 const LIVE_EVENTS_CHANNEL = 'kavrail:live:events';
@@ -163,6 +164,7 @@ async function main(): Promise<void> {
     apiKeyPepper: API_KEY_PEPPER,
     enableEvalHooks: ENABLE_EVAL_HOOKS,
     allowProdEvalHooks: ALLOW_PROD_EVAL_HOOKS,
+    allowUnauthEvalHooks: ALLOW_UNAUTH_EVAL_HOOKS,
     evalSecret: EVAL_SECRET,
     adminToken: ADMIN_API_TOKEN,
     allowUnauthAdmin: ALLOW_UNAUTH_ADMIN,

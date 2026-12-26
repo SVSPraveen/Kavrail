@@ -125,7 +125,7 @@ export default function TracesPage() {
       />
       {error ? <ErrorBanner message={error} /> : null}
 
-      <div className="mb-4 flex flex-wrap items-center gap-2 rounded-[12px] border border-border-subtle bg-surface p-3">
+      <div className="mb-4 flex flex-wrap items-center gap-2 rounded-[8px] border border-border-subtle bg-surface p-3">
         <input
           aria-label="Filter by trace ID, team ID, or model"
           value={query}
@@ -174,7 +174,7 @@ export default function TracesPage() {
       ) : error && traces.length === 0 ? null : filtered.length === 0 ? (
         <EmptyState title="No matching traces" description="Clear filters or send requests through /v1/chat/completions" />
       ) : (
-        <div className="overflow-x-auto rounded-[12px] border border-border-subtle bg-surface">
+        <div className="overflow-x-auto rounded-[8px] border border-border-subtle bg-surface">
           <table className="w-full text-left text-[13px]">
             <thead className="bg-inset text-muted border-b border-border-subtle">
               <tr>

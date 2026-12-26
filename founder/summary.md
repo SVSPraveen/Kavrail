@@ -1,10 +1,22 @@
-# Executive Summary — Tomato AI Platform
+# Executive Summary & Submission Pack — Kavrail
 
-Tomato AI Platform is a self-hosted, multi-service OpenAI-compatible LLM gateway and control plane for multi-team engineering organizations facing unpredictable LLM bills, single-provider outages, prompt drift, and Indian DPDP PII leakage. Built for the AccioJob India AI Open Hackathon, it is architected across 8 lean containers (~2.0 GB RAM) with hot-path Redis Streams isolation, atomic integer `micro_inr` budget leases, fail-closed Aadhaar/PAN/phone redaction, semantic caching, prompt evals, shadow traffic, and a modular LangGraph refund-resolution agent.
+**Kavrail** is an Apache-2.0 fail-closed AI wire proxy, live switchboard, and runtime control plane for AI agents (India AI Open Hackathon submission — `COMPAT_PROFILE=tomato`).
 
-- **Verdict (`founder-plan` honest status):** **`Incomplete` (Commercial Buyer Panel not yet run)** — provisional unit economics **pass** at both ₹49,000/mo (`48.0%` net margin @ 10 orgs, BE `4.47 orgs/mo`) and board-revised ₹1,25,000/mo (`79.6%` net margin @ 10 orgs, BE `1.60 orgs/mo`), ALL based on `[EST]` projections pending real quotes.
-- **Board vs Architect alignment:** The isolated 3-lens `founder-board` voted **2 PASS, 1 FUND IF (avg 4.0/10)** — rightly warning that a generic ₹49k LiteLLM clone has zero moat and too much sprawl. The `llm-council` caught critical `[P0]`/`[P1]` technical risks (SSE vs JSON repair, Lua lease leaks, multi-surface PII leaks, shadow exfiltration, Caddy buffering, 16GB RAM OOM), ALL of which are now mitigated in `docs/context/architecture.md`.
-- **Biggest risk:** Building a broad 8-feature platform across TS + Python with smaller local coder models can crack at the seams if verification is skipped. Mitigation: `packages/contracts`, `docs/context/review.md` self-learning ledger, strict TDD-first milestones, and final `/bughunter` + `/ponytail-audit` in Antigravity.
-- **This week's single action:** Paste **Milestone 1** into VS Code Cline, get `packages/contracts` + `infra/` + `mock-provider` green, and march cleanly through Milestones 1–7 to a verified public GitHub repo.
+- **Live Dashboard:** https://kavrail.vercel.app
+- **Live Gateway & API (use directly for SSE & automated grading):** https://kavrail.onrender.com
+- **Public Repo:** https://github.com/SVSPraveen/Kavrail (`Apache-2.0`, creator **SVS Praveen**)
+- **Hosting Stack (`\$0/mo`):** Render Free (`services/all-in-one`, 512 MB RAM) + Neon Free Postgres (`pgvector`) + Redis Cloud Free 30 MB (`4/30` conns) + Vercel Hobby (`apps/admin-ui` rewrites).
+- **Business Model:** Core stays Apache-2.0 forever; optional future managed cloud (SSO, SOC2, multi-region HA, SLA) would monetize teams that prefer not to self-host. (No fabricated revenue or buyer-panel metrics.)
 
-*(Disclaimer: Board memos apply published frameworks; financial figures are estimates; buyer panel is intentionally unrun to avoid fabricated data. Not financial, legal, or tax advice.)*
+## 90-Second Demo Video Script
+1. **0:00–0:15 — Problem & Live Architecture:** Show `https://kavrail.vercel.app` live switchboard — 4 real providers (`NVIDIA NIM`, `Groq`, `Gemini`, `OpenRouter`) behind one OpenAI-compatible origin on `\$0` cloud infra.
+2. **0:15–0:35 — Live Burst, PII Scrub & Chaos Failover:** Click **Replay demo burst**; show packets hitting `nvidia`, `openrouter`, `gemini`, `guardrail 403`, and `groq` failover with `pii=3` scrubbed before leaving the gateway.
+3. **0:35–0:55 — Semantic Cache Proof:** Click **Replay demo burst** again; show `semantic-cache` hits (`0` tokens, `0 micro_inr`, Neon `pgvector` 384-dim Gemini embeddings, `droppedTraces: 0`).
+4. **0:55–1:15 — Zero-Docker Agent Seatbelt:** Run `node packages/cli/dist/cli.js demo` in terminal — show HTTP proxy vault swap, MCP SHA-256 rug-pull block (`-32001`), loop breaker (`-32002`), and `10/10` canary self-test.
+5. **1:15–1:30 — Verification & Close:** Show `/traces` waterfall drawer, `kavrail_redteam.py` `6/6 PASS`, and green GitHub Actions CI.
+
+## Pre-Submission Freeze Checklist
+- Rotate previously exposed GitHub PATs and Redis Cloud password.
+- On Render: set `ENABLE_CHAOS_HEADER=true`, `ALLOW_PROD_DEMO_BURST=true` (for live demo), and confirm whether automated grading needs `ENABLE_EVAL_HOOKS=true`, `ALLOW_PROD_EVAL_HOOKS=true`, and either `EVAL_SECRET` or `ALLOW_UNAUTH_EVAL_HOOKS=true`.
+- Keep Render warm during judging window with a free 10-minute `/healthz` ping (e.g. UptimeRobot / cron-job.org).
+- Capture 2–3 Chrome screenshots + 10–15 s GIF into `README.md` above the fold and link the 90 s video.

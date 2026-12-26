@@ -14,7 +14,7 @@ export function LatencySpendChart({ points }: { points: LatencyPoint[] }) {
 
   if (points.length === 0) {
     return (
-      <div className="rounded-[12px] border border-border-subtle bg-surface p-5">
+      <div className="rounded-[8px] border border-border-subtle bg-surface p-5">
         <div className="flex items-center justify-between mb-4">
           <h2 className="text-[14px] font-medium text-primary">Latency & gateway overhead</h2>
           <span className="font-mono text-[11px] text-muted">SLO &lt;50 ms overhead</span>
@@ -35,7 +35,7 @@ export function LatencySpendChart({ points }: { points: LatencyPoint[] }) {
       { label: 'p95 overhead', value: p.overhead, color: 'var(--chart-3)' },
     ];
     return (
-      <div className="rounded-[12px] border border-border-subtle bg-surface p-5">
+      <div className="rounded-[8px] border border-border-subtle bg-surface p-5">
         <div className="mb-4 flex items-center justify-between">
           <h2 className="text-[14px] font-medium text-primary">Latency & gateway overhead</h2>
           <span className="font-mono text-[11px] text-muted">snapshot · ms · SLO &lt;50 ms</span>
@@ -90,7 +90,7 @@ export function LatencySpendChart({ points }: { points: LatencyPoint[] }) {
   const labelStep = Math.max(1, Math.floor((points.length - 1) / 5));
 
   return (
-    <div className="rounded-[12px] border border-border-subtle bg-surface p-5">
+    <div className="rounded-[8px] border border-border-subtle bg-surface p-5">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 className="text-[14px] font-medium text-primary">Latency & gateway overhead</h2>

@@ -32,7 +32,7 @@ const MODEL_ENV_MAP: Record<string, string> = {
 
 // Transparently remap known retired/410 model IDs so stale .env files stay live.
 const RETIRED_MODEL_REMAP: Record<string, string> = {
-  'meta/llama-3.3-70b-instruct': 'nvidia/nemotron-3.5-lightning-30b-a3b',
+  'meta/llama-3.3-70b-instruct': 'nvidia/nemotron-3.5-super-vl-120b-a12b',
   'llama-3.3-70b-versatile': 'openai/gpt-oss-120b',
 };
 
