@@ -442,7 +442,7 @@ export function buildControlPlaneApp(options: ControlPlaneOptions): FastifyInsta
   // Real Demo Burst: fires live requests through the gateway so all 4 configured providers
   // (nvidia, groq, openrouter, gemini) + guardrail (403) + PII redaction + chaos failover are exercised.
   const allowDemoBurst = options.enableDemoBurst ?? (env !== 'production');
-  const demoBurstCooldownMs = options.demoBurstCooldownMs ?? (env === 'production' ? 10_000 : 0);
+  const demoBurstCooldownMs = options.demoBurstCooldownMs ?? (env === 'production' ? 3_000 : 0);
   let lastBurstAt = 0;
   if (allowDemoBurst) {
     app.post('/api/demo/burst', async (req, reply) => {

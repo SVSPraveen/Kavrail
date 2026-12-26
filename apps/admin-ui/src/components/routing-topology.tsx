@@ -114,6 +114,8 @@ export function RoutingTopologyCanvas({
   const [bursting, setBursting] = useState(false);
   const [chaosProvider, setChaosProvider] = useState('nvidia');
   const [burstError, setBurstError] = useState<string | null>(null);
+  const [cooldownSec, setCooldownSec] = useState(0);
+  const [retryReady, setRetryReady] = useState(false);
   const [burstSummary, setBurstSummary] = useState<DemoBurstResponse | null>(null);
   const [providerStatuses, setProviderStatuses] = useState<Record<string, ProviderBadgeState>>(initialProviderStatuses);
 
@@ -297,15 +299,37 @@ export function RoutingTopologyCanvas({
     return () => cancelAnimationFrame(rafId);
   }, []);
 
+  useEffect(() => {
+    if (cooldownSec <= 0) return;
+    const id = setTimeout(() => {
+      setCooldownSec((prev) => {
+        if (prev <= 1) {
+          setRetryReady(true);
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1_000);
+    return () => clearTimeout(id);
+  }, [cooldownSec]);
+
   async function triggerDemoBurst() {
+    if (bursting || cooldownSec > 0) return;
     setBursting(true);
     setBurstError(null);
+    setRetryReady(false);
     try {
       const res = await fetch('/api/demo/burst', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ chaos_provider: chaosProvider }),
       });
+      if (res.status === 429) {
+        const raw = Number(res.headers.get('retry-after'));
+        const secs = Number.isFinite(raw) && raw > 0 ? Math.min(10, Math.ceil(raw)) : 3;
+        setCooldownSec(secs);
+        return;
+      }
       if (!res.ok) {
         setBurstError(`Demo burst failed (HTTP ${res.status})`);
         return;
@@ -384,12 +408,12 @@ export function RoutingTopologyCanvas({
           </label>
           <button
             type="button"
-            disabled={bursting}
+            disabled={bursting || cooldownSec > 0}
             onClick={() => void triggerDemoBurst()}
             className="inline-flex min-h-[32px] items-center gap-1.5 rounded-[6px] bg-[var(--btn-primary-bg)] px-3 py-1 text-[12px] font-medium text-[var(--btn-primary-ink)] hover:bg-[var(--btn-primary-hover)] disabled:opacity-60 transition-colors"
           >
             <Play className="h-3 w-3 fill-current" strokeWidth={1.5} aria-hidden="true" />
-            {bursting ? 'Running burst...' : 'Replay burst'}
+            {bursting ? 'Running burst...' : cooldownSec > 0 ? `Retry in ${cooldownSec}s` : 'Replay burst'}
           </button>
         </div>
       </div>
@@ -418,7 +442,17 @@ export function RoutingTopologyCanvas({
         })}
       </div>
 
-      {burstError ? (
+      {cooldownSec > 0 ? (
+        <div role="status" className="flex items-center gap-2 border-b border-border-subtle bg-[var(--status-warn-soft)] px-5 py-2 font-mono text-[12px] text-status-warn">
+          <span className="h-1.5 w-1.5 rounded-full bg-status-warn" aria-hidden="true" />
+          <span className="tabular">Cooling down — retry in {cooldownSec}</span>
+        </div>
+      ) : retryReady ? (
+        <div role="status" className="flex items-center gap-2 border-b border-border-subtle bg-accent-soft px-5 py-2 font-mono text-[12px] text-status-ok">
+          <span className="h-1.5 w-1.5 rounded-full bg-status-ok" aria-hidden="true" />
+          <span>Ready — click Replay burst to try again</span>
+        </div>
+      ) : burstError ? (
         <div role="alert" className="border-b border-border-subtle bg-[var(--status-err-soft)] px-5 py-2 text-[12px] text-[var(--status-err-text)]">
           {burstError}
         </div>

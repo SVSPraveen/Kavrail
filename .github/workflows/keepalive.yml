@@ -1,0 +1,15 @@
+name: Keep Render Awake
+
+on:
+  schedule:
+    # GitHub cron can jitter by several minutes; pair with UptimeRobot (5 min) for strict wake guarantees.
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Ping gateway healthz
+        run: curl -fsS --max-time 60 https://kavrail.onrender.com/healthz > /dev/null || echo "wake-up attempted"
