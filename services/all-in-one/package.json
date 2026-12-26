@@ -1,0 +1,28 @@
+{
+  "name": "@tomato/all-in-one",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Kavrail single-service runtime for Render Free (gateway + control-plane + embedded worker)",
+  "homepage": "https://github.com/SVSPraveen/Kavrail",
+  "author": "SVS Praveen",
+  "license": "Apache-2.0",
+  "scripts": {
+    "test": "vitest run",
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@tomato/control-plane": "workspace:*",
+    "@tomato/gateway": "workspace:*",
+    "@tomato/worker": "workspace:*",
+    "ioredis": "^5.4.1",
+    "pg": "^8.13.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "@types/pg": "^8.11.10",
+    "typescript": "^5.7.2",
+    "vitest": "^3.0.5"
+  }
+}

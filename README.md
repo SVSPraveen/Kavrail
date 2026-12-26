@@ -113,6 +113,13 @@ Actual output of `node packages/cli/dist/cli.js demo`:
 +------------------------------------------------------------------+
 ```
 
+### Zero-cost public cloud deploy (Render Free + Neon + Redis Cloud + Vercel)
+Docker stays intact for local `:8000` dev. For a \$0 no-card public deployment without Oracle or keeping your laptop on:
+1. **Database — Neon Free Postgres (`pgvector`):** Create a free project and copy the connection string using `?sslmode=require` (drop `&channel_binding=require` for `pg@8.13`). `AUTO_MIGRATE=true` runs `infra/migrations/001_init.sql` (`CREATE EXTENSION IF NOT EXISTS vector;`) on first boot. Do not use Render Free Postgres — it expires after 30 days.
+2. **Cache / Queues — Redis Cloud Free (30 MB):** Create a free TCP Redis DB (30 connections max; `services/all-in-one` uses 4 total: command, shared pub/sub, trace reader, eval reader) and copy the `redis://` or `rediss://` URL.
+3. **Backend — Render Free Blueprint ([`render.yaml`](render.yaml)):** Connect this GitHub repo and deploy the single `kavrail` Node 22 service (`services/all-in-one` combines `gateway`, `control-plane`, and the embedded trace/eval `worker` under `--max-old-space-size=384`). Fill in `DATABASE_URL`, `REDIS_URL`, a random 32-byte `API_KEY_PEPPER`, your provider API keys (`NVIDIA_API_KEY`, `GROQ_API_KEY`, `GEMINI_API_KEY`, `OPENROUTER_API_KEY`), and either `ADMIN_API_TOKEN` (>=16 chars) or `ALLOW_UNAUTH_ADMIN=true` (required by the control-plane startup guard because `admin-ui` has no login screen yet). For automated grading hooks, set `ENABLE_EVAL_HOOKS=true`, `ALLOW_PROD_EVAL_HOOKS=true`, `EVAL_SECRET` (>=16 chars), and `ENABLE_CHAOS_HEADER=true`. Note: Render Free sleeps after 15 min idle (~30–60 s wake-up), and `refund-agent` stays local-only unless you supply `REFUND_AGENT_URL`.
+4. **Dashboard — Vercel Hobby (`apps/admin-ui`):** Import `SVSPraveen/Kavrail` with Root Directory `apps/admin-ui`, set `KAVRAIL_BACKEND_URL=https://<your-render-service>.onrender.com`, and deploy. [`next.config.mjs`](apps/admin-ui/next.config.mjs) rewrites `/api/*`, `/v1/*`, `/healthz`, and `/metrics` to Render. Give automated SSE grading tests the **direct Render URL** rather than the Vercel proxy.
+
 ### Full live platform stack (Docker Compose)
 Prerequisites: Node `>=22`, `pnpm` (`12.15.0`), Python `>=3.11`, Docker Desktop.
 ```bash

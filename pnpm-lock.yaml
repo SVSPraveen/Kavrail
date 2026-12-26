@@ -234,6 +234,37 @@ importers:
         specifier: ^3.0.5
         version: 3.2.7(@types/node@22.20.8)(jiti@1.21.7)
 
+  services/all-in-one:
+    dependencies:
+      '@tomato/control-plane':
+        specifier: workspace:*
+        version: link:../control-plane
+      '@tomato/gateway':
+        specifier: workspace:*
+        version: link:../gateway
+      '@tomato/worker':
+        specifier: workspace:*
+        version: link:../worker
+      ioredis:
+        specifier: ^5.4.1
+        version: 5.11.1
+      pg:
+        specifier: ^8.13.1
+        version: 8.23.1
+    devDependencies:
+      '@types/node':
+        specifier: ^22.10.0
+        version: 22.20.8
+      '@types/pg':
+        specifier: ^8.11.10
+        version: 8.23.1
+      typescript:
+        specifier: ^5.7.2
+        version: 5.9.3
+      vitest:
+        specifier: ^3.0.5
+        version: 3.2.7(@types/node@22.20.8)(jiti@1.21.7)
+
   services/control-plane:
     dependencies:
       '@fastify/cors':

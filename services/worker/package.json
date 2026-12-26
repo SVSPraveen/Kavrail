@@ -3,6 +3,11 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "exports": {
+    "./trace-consumer": "./dist/trace-consumer.js",
+    "./eval-consumer": "./dist/eval-consumer.js",
+    "./pg-repo": "./dist/pg-repo.js"
+  },
   "description": "Kavrail async trace & eval worker (Redis Streams + Postgres write-through)",
   "homepage": "https://github.com/SVSPraveen/Kavrail",
   "author": "SVS Praveen",

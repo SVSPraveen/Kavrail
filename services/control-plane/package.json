@@ -3,6 +3,10 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "exports": {
+    "./app": "./dist/app.js",
+    "./store": "./dist/store.js"
+  },
   "description": "Kavrail control-plane API (teams, keys, budgets, prompts, evals, traces, shadow reports)",
   "homepage": "https://github.com/SVSPraveen/Kavrail",
   "repository": { "type": "git", "url": "https://github.com/SVSPraveen/Kavrail.git" },

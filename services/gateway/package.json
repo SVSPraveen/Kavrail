@@ -3,6 +3,16 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "exports": {
+    "./app": "./dist/app.js",
+    "./auth": "./dist/auth.js",
+    "./circuit-breaker": "./dist/circuit-breaker.js",
+    "./ledger": "./dist/ledger.js",
+    "./pg-store": "./dist/pg-store.js",
+    "./router": "./dist/router.js",
+    "./semantic-cache": "./dist/semantic-cache.js",
+    "./trace-publisher": "./dist/trace-publisher.js"
+  },
   "description": "Kavrail data-plane gateway (Fastify 5 + undici 7 + Redis Lua + pgvector cache + PII firewall)",
   "homepage": "https://github.com/SVSPraveen/Kavrail",
   "author": "SVS Praveen",

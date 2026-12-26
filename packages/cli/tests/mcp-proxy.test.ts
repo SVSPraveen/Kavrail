@@ -89,17 +89,17 @@ describe('Kavrail MCP stdio wrapping proxy', () => {
     child.stderr.on('data', (d: Buffer) => stderrChunks.push(d.toString('utf8')));
 
     const rl = readline.createInterface({ input: child.stdout, crlfDelay: Infinity });
-    const donePromise = new Promise<void>((resolve, reject) => {
+    // Wait for `close` (not just the 4th stdout line or `exit`) so stderr pipe chunks drain completely on Linux CI.
+    const stdoutErrorPromise = new Promise<void>((resolve, reject) => {
       rl.on('line', (line) => {
         try {
           responses.push(JSON.parse(line) as (typeof responses)[number]);
         } catch (err) {
           reject(new Error(`Non-JSON line leaked to stdout: ${line} (${(err as Error).message})`));
-          return;
         }
-        if (responses.length >= 4) resolve();
       });
-      child.on('exit', () => resolve());
+      child.once('error', reject);
+      child.once('close', () => resolve());
     });
 
     const fakeIn = `gsk_${'MCPINPUT0123456789ABCDEF'}`;
@@ -109,7 +109,7 @@ describe('Kavrail MCP stdio wrapping proxy', () => {
     child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id: 4, method: 'tools/list' }) + '\n');
     child.stdin.end();
 
-    await donePromise;
+    await stdoutErrorPromise;
     rl.close();
 
     expect(responses.length).toBe(4);

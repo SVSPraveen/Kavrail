@@ -1,0 +1,68 @@
+# Render Free Blueprint for Kavrail (single-service Node runtime).
+# Pair with Neon Free Postgres (pgvector) and Redis Cloud Free 30 MB TCP Redis.
+# Do NOT attach Render Free Postgres here — it expires after 30 days.
+services:
+  - type: web
+    name: kavrail
+    runtime: node
+    plan: free
+    healthCheckPath: /healthz
+    buildCommand: corepack enable && corepack prepare pnpm@12.15.0 --activate && pnpm install --frozen-lockfile && pnpm --filter @tomato/contracts build && pnpm --filter @tomato/gateway build && pnpm --filter @tomato/control-plane build && pnpm --filter @tomato/worker build && pnpm --filter @tomato/all-in-one build
+    startCommand: node services/all-in-one/dist/server.js
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: NODE_ENV
+        value: production
+      - key: NODE_OPTIONS
+        value: --max-old-space-size=384
+      - key: AUTO_MIGRATE
+        value: "true"
+      - key: ENABLE_EVAL_HOOKS
+        value: "false"
+      - key: ALLOW_PROD_EVAL_HOOKS
+        value: "false"
+      - key: ENABLE_CHAOS_HEADER
+        value: "false"
+      - key: ALLOW_UNAUTH_ADMIN
+        value: "false"
+      - key: ALLOW_PROD_DEMO_BURST
+        value: "false"
+      - key: SEMANTIC_CACHE_ENABLED
+        value: "true"
+      - key: EMBEDDING_DIM
+        value: "384"
+      - key: CACHE_SIMILARITY_THRESHOLD
+        value: "0.92"
+      - key: CACHE_TTL_SECONDS
+        value: "300"
+      - key: NVIDIA_MODEL
+        value: nvidia/nemotron-3.5-lightning-30b-a3b
+      - key: GROQ_MODEL
+        value: openai/gpt-oss-120b
+      - key: GEMINI_MODEL
+        value: gemini-3.5-flash-lite
+      - key: OPENROUTER_MODEL
+        value: openrouter/auto
+      - key: DATABASE_URL
+        sync: false
+      - key: REDIS_URL
+        sync: false
+      - key: API_KEY_PEPPER
+        sync: false
+      - key: NVIDIA_API_KEY
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: OPENROUTER_API_KEY
+        sync: false
+      - key: EVAL_SECRET
+        sync: false
+      - key: ADMIN_API_TOKEN
+        sync: false
+      - key: EVAL_API_KEY
+        sync: false
+      - key: REFUND_AGENT_URL
+        sync: false
