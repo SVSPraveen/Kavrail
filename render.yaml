@@ -18,19 +18,20 @@ services:
         value: --max-old-space-size=384
       - key: AUTO_MIGRATE
         value: "true"
+      # Runtime toggles use sync: false so Blueprint auto-syncs never overwrite your Render dashboard values.
       - key: ENABLE_EVAL_HOOKS
-        value: "false"
+        sync: false
       - key: ALLOW_PROD_EVAL_HOOKS
-        value: "false"
+        sync: false
       # Set ALLOW_UNAUTH_EVAL_HOOKS=true ONLY during grading if the evaluator sends no X-Eval-Secret header.
       - key: ALLOW_UNAUTH_EVAL_HOOKS
-        value: "false"
+        sync: false
       - key: ENABLE_CHAOS_HEADER
-        value: "false"
+        sync: false
       - key: ALLOW_UNAUTH_ADMIN
-        value: "false"
+        sync: false
       - key: ALLOW_PROD_DEMO_BURST
-        value: "false"
+        sync: false
       - key: SEMANTIC_CACHE_ENABLED
         value: "true"
       - key: EMBEDDING_DIM
